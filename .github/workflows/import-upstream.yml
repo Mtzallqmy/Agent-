@@ -1,0 +1,21 @@
+name: Import upstream source
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-upstream.yml']
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - name: Verify and push the stable upstream baseline
+        shell: bash
+        run: |
+          git fetch --no-tags https://github.com/techjarves/Mobile-Harness.git refs/tags/v1.0.11
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "6639374f937e685b5efd293058d49ce27f221652"
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = "3d1edd747934c6634aa28013ba6994d9bc969e6a"
+          git push origin 'FETCH_HEAD^{commit}:refs/heads/upstream-v1.0.11'
