@@ -27,25 +27,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Configure Android toolchain
-        run: |
-          sdk="${ANDROID_HOME:-$RUNNER_TEMP/android-sdk}"
-          sdk_manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
-          if [[ ! -x "$sdk_manager" ]]; then
-            sdk="$RUNNER_TEMP/android-sdk"
-            archive="$RUNNER_TEMP/android-cmdline-tools.zip"
-            curl --fail --silent --show-error --location --retry 3 \
-              https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip -o "$archive"
-            echo "7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee  $archive" | sha256sum --check
-            unzip -q "$archive" -d "$sdk"
-            sdk_manager="$sdk/cmdline-tools/bin/sdkmanager"
-            "$sdk_manager" --sdk_root="$sdk" --licenses < <(yes) >/dev/null
-          fi
-          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
-          "$sdk_manager" --sdk_root="$sdk" --install \
-            'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+        run: bash scripts/ci/setup-android.sh
       - name: Test and build
-        run: ./gradlew --no-daemon --stacktrace :app:testOnlineDebugUnitTest :app:assembleOnlineDebug
+        run: ./gradlew --no-daemon --stacktrace :app:testOnlineDebugUnitTest :app:assembleOnlineDebug :app:assembleOnlineRelease
       - name: Verify debug package identity and ABI
         run: |
           apk=app/build/outputs/apk/online/debug/app-online-debug.apk
@@ -55,7 +39,12 @@ jobs:
           grep -F "package: name='io.github.mtzallqmy.agentstudio'" apk-metadata.txt
           grep -Fx "sdkVersion:'28'" apk-metadata.txt
           grep -Fx "native-code: 'arm64-v8a'" apk-metadata.txt
-      - name: Upload test results and debug APK
+      - name: Scan resolved release dependencies
+        run: |
+          ./gradlew --no-daemon -I scripts/ci/release-dependencies.init.gradle :app:writeReleaseDependencyInventory
+          python3 scripts/ci/scan-maven-osv.py \
+            app/build/reports/security/maven-dependencies.txt app/build/reports/security/maven-osv.json
+      - name: Upload test results, dependency report, and debug APK
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -64,3 +53,4 @@ jobs:
             app/build/test-results/testOnlineDebugUnitTest/*.xml
             app/build/outputs/apk/online/debug/app-online-debug.apk
             apk-metadata.txt
+            app/build/reports/security/

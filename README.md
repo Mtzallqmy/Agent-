@@ -13,7 +13,7 @@ git submodule update --init --recursive
 
 Antigravity installs separately from Google's Linux ARM64 distribution. The app checks the vendor checksum and the installed CLI version. The provider handles Google sign-in and CLI permissions. Chat uses the headless interface. Use interactive `agy` in the terminal for requests that require an interactive approval.
 
-This development branch builds debug APKs for verification. Official APK updates will come from this repository's GitHub Releases.
+This development branch builds debug APKs for verification. Official APK updates will come from this repository's GitHub Releases. The [release readiness report](docs/agent-studio-release-readiness.md) records verification results and signing setup.
 
 ## الدليل المختصر
 

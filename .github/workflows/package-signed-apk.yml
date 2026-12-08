@@ -1,0 +1,61 @@
+name: Package signed APK candidate
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Configure Android toolchain
+        run: bash scripts/ci/setup-android.sh
+      - name: Run unit tests
+        run: ./gradlew --no-daemon :app:testOnlineDebugUnitTest
+      - name: Build and verify candidate
+        env:
+          STORE_B64: ${{ secrets.AGENT_STUDIO_SIGNING_STORE_B64 }}
+          MH_UPLOAD_STORE_PASSWORD: ${{ secrets.AGENT_STUDIO_SIGNING_STORE_PASSWORD }}
+          MH_UPLOAD_KEY_ALIAS: ${{ secrets.AGENT_STUDIO_SIGNING_KEY_ALIAS }}
+          MH_UPLOAD_KEY_PASSWORD: ${{ secrets.AGENT_STUDIO_SIGNING_KEY_PASSWORD }}
+          EXPECTED_SIGNER_SHA256: ${{ vars.AGENT_STUDIO_SIGNER_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${STORE_B64:?Release store secret is required}"
+          : "${MH_UPLOAD_STORE_PASSWORD:?Release store password is required}"
+          : "${MH_UPLOAD_KEY_ALIAS:?Release key alias is required}"
+          : "${MH_UPLOAD_KEY_PASSWORD:?Release key password is required}"
+          : "${EXPECTED_SIGNER_SHA256:?Release certificate SHA-256 is required}"
+          [[ "$EXPECTED_SIGNER_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+          umask 077
+          export MH_UPLOAD_STORE_FILE
+          MH_UPLOAD_STORE_FILE="$(mktemp "$RUNNER_TEMP/agent-studio-signing.XXXXXX")"
+          trap 'rm -f "$MH_UPLOAD_STORE_FILE"' EXIT
+          printf '%s' "$STORE_B64" | base64 --decode > "$MH_UPLOAD_STORE_FILE"
+          unset STORE_B64
+          ./gradlew --no-daemon :app:assembleOnlineRelease
+          mkdir -p candidate
+          apk=candidate/agent-studio-arm64.apk
+          cp app/build/outputs/apk/online/release/app-online-release.apk "$apk"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > candidate/signature.txt
+          actual="$(awk -F ': ' '/Signer #[0-9]+ certificate SHA-256 digest:/ {print $2}' candidate/signature.txt)"
+          [[ "${actual,,}" == "${EXPECTED_SIGNER_SHA256,,}" ]]
+          "$tools/aapt" dump badging "$apk" > candidate/apk-metadata.txt
+          python3 scripts/ci/package-update.py "$GITHUB_REPOSITORY" "$apk" candidate/apk-metadata.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: agent-studio-signed-candidate
+          path: candidate/
+          if-no-files-found: error
