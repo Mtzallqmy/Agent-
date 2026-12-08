@@ -140,4 +140,24 @@
     <string name="rt_update_version_mismatch">Update version does not match its manifest</string>
     <string name="rt_update_signature_mismatch">Update is not signed with the installed app\'s signing key</string>
     <string name="rt_api_http_public">Plain http:// is only allowed for local network addresses (like 192.168.x.x, 10.x.x.x, Tailscale or .local). Use https:// for this server.</string>
+    <string name="rt_agy_setup_review">Review Antigravity setup</string>
+    <string name="rt_agy_setup_license">Continue with the highlighted license shown by Google. To choose another license, cancel here and run agy in the terminal.</string>
+    <string name="rt_agy_setup_terms">Review Google’s terms before accepting. Continuing accepts the terms with optional interaction data collection turned off.</string>
+    <string name="rt_agy_setup_trust">Allow the CLI to trust its dedicated sign-in folder inside Agent Studio.</string>
+    <string name="rt_agy_read_terms">Read Google’s terms</string>
+    <string name="rt_agy_setup_cancelled">Antigravity setup was cancelled.</string>
+    <string name="github_actions_short">Actions</string>
+    <string name="github_actions_title">GitHub Actions</string>
+    <string name="github_actions_load_failed">Could not load workflow runs.</string>
+    <string name="github_actions_empty">No workflow runs yet.</string>
+    <string name="github_actions_timeout">GitHub did not respond in time. Try again.</string>
+    <string name="github_actions_open_logs">Open logs on GitHub</string>
+    <string name="github_actions_queued">Queued</string>
+    <string name="github_actions_running">Running</string>
+    <string name="github_actions_waiting">Waiting</string>
+    <string name="github_actions_success">Succeeded</string>
+    <string name="github_actions_failure">Failed</string>
+    <string name="github_actions_cancelled">Cancelled</string>
+    <string name="github_actions_skipped">Skipped</string>
+    <string name="github_actions_completed">Completed</string>
 </resources>

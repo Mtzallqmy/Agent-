@@ -221,6 +221,7 @@ fun AgentScreen(
     onUpdateAgent: (AgentKind) -> Unit = {},
     onStartAntigravityLogin: () -> Unit = {},
     onSubmitAntigravityCode: (String) -> Unit = {},
+    onAntigravitySetupDecision: (Boolean) -> Unit = {},
     onLogoutAntigravity: () -> Unit = {},
     onRefreshAntigravityModels: () -> Unit = {},
     onSetAntigravityModel: (String) -> Unit = {},
@@ -267,7 +268,8 @@ fun AgentScreen(
     // Antigravity model sheet state
     var showAntigravityModelSheet by rememberSaveable { mutableStateOf(false) }
     var antigravitySearch by rememberSaveable { mutableStateOf("") }
-    var antigravityCode by rememberSaveable { mutableStateOf("") }
+    state.antigravityAuth.setupPrompt?.let { AntigravitySetupDialog(it, onAntigravitySetupDecision) }
+    var antigravityCode by remember { mutableStateOf("") }
     var viewedAgent by rememberSaveable { mutableStateOf(state.agentKind) }
 
     val orderedAgents = remember(state.primaryAgentKind) {

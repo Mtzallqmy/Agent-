@@ -140,4 +140,24 @@
     <string name="rt_update_version_mismatch">إصدار التحديث لا يطابق ملف البيان الخاص به</string>
     <string name="rt_update_signature_mismatch">التحديث غير موقّع بمفتاح توقيع التطبيق المثبّت</string>
     <string name="rt_api_http_public">يُسمح باستخدام http:// غير المشفّر فقط لعناوين الشبكة المحلية (مثل 192.168.x.x أو 10.x.x.x أو Tailscale أو .local). استخدم https:// لهذا الخادم.</string>
+    <string name="rt_agy_setup_review">مراجعة إعداد Antigravity</string>
+    <string name="rt_agy_setup_license">تابع بالترخيص المحدد في أداة Google. لاختيار ترخيص آخر، ألغِ هذه الخطوة وشغّل agy في الطرفية.</string>
+    <string name="rt_agy_setup_terms">راجع شروط Google قبل الموافقة. المتابعة تعني قبول الشروط مع إيقاف جمع بيانات التفاعل الاختياري.</string>
+    <string name="rt_agy_setup_trust">اسمح للأداة بالوثوق بمجلد تسجيل الدخول المخصص لها داخل Agent Studio.</string>
+    <string name="rt_agy_read_terms">قراءة شروط Google</string>
+    <string name="rt_agy_setup_cancelled">أُلغي إعداد Antigravity.</string>
+    <string name="github_actions_short">التشغيلات</string>
+    <string name="github_actions_title">GitHub Actions</string>
+    <string name="github_actions_load_failed">تعذّر تحميل تشغيلات سير العمل.</string>
+    <string name="github_actions_empty">لا توجد تشغيلات لسير العمل بعد.</string>
+    <string name="github_actions_timeout">لم يستجب GitHub في الوقت المحدد. حاول مجددًا.</string>
+    <string name="github_actions_open_logs">فتح السجلات على GitHub</string>
+    <string name="github_actions_queued">في قائمة الانتظار</string>
+    <string name="github_actions_running">قيد التشغيل</string>
+    <string name="github_actions_waiting">بانتظار الإجراء</string>
+    <string name="github_actions_success">نجح</string>
+    <string name="github_actions_failure">فشل</string>
+    <string name="github_actions_cancelled">أُلغي</string>
+    <string name="github_actions_skipped">تُخطّي</string>
+    <string name="github_actions_completed">مكتمل</string>
 </resources>

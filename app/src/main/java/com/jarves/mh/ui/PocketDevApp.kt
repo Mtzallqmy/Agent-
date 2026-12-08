@@ -263,6 +263,7 @@ import com.jarves.mh.network.ConnectionValidation
 import com.jarves.mh.network.DiscoveredModel
 import com.jarves.mh.network.ModelDiscoveryResult
 import com.jarves.mh.network.GitHubRepository
+import com.jarves.mh.network.GitHubWorkflowRun
 import com.jarves.mh.ui.theme.PocketBlue
 import com.jarves.mh.ui.theme.PocketGreen
 import com.jarves.mh.ui.theme.PocketOrange
@@ -370,6 +371,7 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
                 onSetLanguage = viewModel::setLanguage,
                 onStartLogin = viewModel::startAntigravityLogin,
                 onSubmitCode = viewModel::submitAntigravityCode,
+                onSetupDecision = viewModel::respondToAntigravitySetupPrompt,
                 onContinue = viewModel::finishAntigravityOnboarding,
                 onSkip = viewModel::skipOnboarding,
                 onSelectAgent = viewModel::chooseOnboardingAgent,
@@ -484,13 +486,15 @@ private fun AntigravityOnboardingScreen(
     onSetLanguage: (String) -> Unit,
     onStartLogin: () -> Unit,
     onSubmitCode: (String) -> Unit,
+    onSetupDecision: (Boolean) -> Unit,
     onContinue: () -> Unit,
     onSkip: () -> Unit,
     onSelectAgent: (AgentKind) -> Unit,
     onToggleTheme: () -> Unit,
 ) {
+    state.antigravityAuth.setupPrompt?.let { AntigravitySetupDialog(it, onSetupDecision) }
     val clipboard = LocalClipboardManager.current
-    var code by rememberSaveable { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
     var showAgentPicker by rememberSaveable { mutableStateOf(false) }
     if (showAgentPicker) {
         AgentSwitchSheet(
@@ -606,7 +610,7 @@ private fun InitialLanguageSetupScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -898,7 +902,7 @@ private fun BackgroundTaskSetupScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -1174,7 +1178,7 @@ private fun RuntimeSetupPromptScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold)
                     }
                 },
                 navigationIcon = {
@@ -2393,7 +2397,7 @@ private fun StartupErrorScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -2539,6 +2543,7 @@ private fun RootScreenHost(
                     onRefreshGitHub = viewModel::refreshGitHubRepositories,
                     onDisconnectGitHub = viewModel::disconnectGitHub,
                     onCloneGitHub = viewModel::cloneGitHubRepository,
+                    loadGitHubRuns = viewModel::githubWorkflowRuns,
                     onRenameProject = viewModel::renameProject,
                     onDeleteProject = viewModel::deleteProject,
                     onSettings = { screen = RootScreen.SETTINGS },
@@ -2565,6 +2570,7 @@ private fun RootScreenHost(
                     onUpdateAgent = viewModel::updateAgent,
                     onStartAntigravityLogin = viewModel::startAntigravityLogin,
                     onSubmitAntigravityCode = viewModel::submitAntigravityCode,
+                    onAntigravitySetupDecision = viewModel::respondToAntigravitySetupPrompt,
                     onLogoutAntigravity = viewModel::logoutAntigravity,
                     onRefreshAntigravityModels = viewModel::refreshAntigravityModels,
                     onSetAntigravityModel = viewModel::setAntigravityModel,
@@ -3615,6 +3621,7 @@ private fun ProjectsScreen(
     onRefreshGitHub: () -> Unit,
     onDisconnectGitHub: () -> Unit,
     onCloneGitHub: (GitHubRepository) -> Unit,
+    loadGitHubRuns: suspend (String) -> List<GitHubWorkflowRun>,
     onRenameProject: (String, String) -> Unit,
     onDeleteProject: (String) -> Unit,
     onSettings: () -> Unit,
@@ -3629,6 +3636,7 @@ private fun ProjectsScreen(
     var importExpanded by rememberSaveable { mutableStateOf(false) }
     var gitUrl by rememberSaveable { mutableStateOf("") }
     var repositorySearch by rememberSaveable { mutableStateOf("") }
+    var actionsRepository by rememberSaveable { mutableStateOf<String?>(null) }
     var name by rememberSaveable { mutableStateOf("") }
     var androidTemplate by rememberSaveable { mutableStateOf<AndroidTemplate?>(null) }
     val projects = state.projects
@@ -3646,7 +3654,7 @@ private fun ProjectsScreen(
         topBar = {
             TopAppBar(
                 modifier = Modifier.padding(top = 8.dp),
-                title = { Row(verticalAlignment = Alignment.CenterVertically) { BrandMark(compact = true); Spacer(Modifier.width(9.dp)); Text("Mobile Harness", fontWeight = FontWeight.Bold) } },
+                title = { Row(verticalAlignment = Alignment.CenterVertically) { BrandMark(compact = true); Spacer(Modifier.width(9.dp)); Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
@@ -3973,6 +3981,16 @@ private fun ProjectsScreen(
         },
         dismissButton = { TextButton(onClick = { showGitDialog = false }, enabled = !state.gitCloneRunning) { Text(stringResource(R.string.action_cancel)) } },
     )
+    actionsRepository?.takeIf { state.githubAuthStatus == GitHubAuthStatus.CONNECTED }?.let { repository ->
+        GitHubActionsDialog(
+            repository = repository,
+            loadRuns = loadGitHubRuns,
+            onClose = {
+                actionsRepository = null
+                showGitHubDialog = true
+            },
+        )
+    }
     if (showGitHubDialog) {
         val clipboard = LocalClipboardManager.current
         val filteredRepositories = state.githubRepositories.filter { repository ->
@@ -4056,6 +4074,12 @@ private fun ProjectsScreen(
                                         Column(Modifier.weight(1f)) {
                                             Text(repository.fullName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text("${if (repository.private) stringResource(R.string.ws_repo_private) else stringResource(R.string.ws_repo_public)} · ${repository.defaultBranch}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        TextButton(onClick = {
+                                            showGitHubDialog = false
+                                            actionsRepository = repository.fullName
+                                        }) {
+                                            Text(stringResource(R.string.github_actions_short))
                                         }
                                     }
                                 }
@@ -7584,7 +7608,7 @@ private fun BrandMark(modifier: Modifier = Modifier, compact: Boolean = false) {
     ) {
         Icon(
             imageVector = Icons.Default.Terminal,
-            contentDescription = "Mobile Harness",
+            contentDescription = null,
             modifier = Modifier.size(iconSize),
             tint = primary,
         )

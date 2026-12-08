@@ -26,11 +26,16 @@ import org.json.JSONObject
 
 enum class AntigravityAuthStatus { SIGNED_OUT, STARTING, AWAITING_CODE, COMPLETING, SIGNED_IN, ERROR }
 
+enum class AntigravitySetupStep { LICENSE, TERMS, TRUST }
+
+data class AntigravitySetupPrompt(val step: AntigravitySetupStep, val details: String? = null)
+
 data class AntigravityAuthState(
     val status: AntigravityAuthStatus = AntigravityAuthStatus.SIGNED_OUT,
     val authorizationUrl: String? = null,
     val message: String? = null,
     val accountEmail: String? = null,
+    val setupPrompt: AntigravitySetupPrompt? = null,
 )
 
 internal sealed interface AntigravityParsedEvent {

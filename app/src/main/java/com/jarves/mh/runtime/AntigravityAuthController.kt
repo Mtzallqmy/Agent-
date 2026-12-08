@@ -5,6 +5,7 @@ import com.jarves.mh.R
 import com.jarves.mh.ui.AppStrings
 import java.io.File
 import java.io.RandomAccessFile
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +35,7 @@ class AntigravityAuthController(
     private val logoutOutput = File(context.cacheDir, "antigravity-logout-output.log")
     @Volatile private var process: Process? = null
     @Volatile private var codeSubmitted = false
+    @Volatile private var setupDecision: CompletableDeferred<Boolean>? = null
 
     init {
         // Remove output left by an app/process crash before starting a new OAuth flow.
@@ -158,22 +160,13 @@ class AntigravityAuthController(
                         message = str(R.string.rt_agy_finish_sign_in),
                     )
                 }
-                // Google AI Pro / Workspace accounts get a license picker after OAuth. Quitting
-                // agy there kept the token but never saved the license tier and project, so
-                // the app showed "connected" while every task failed with "authentication
-                // required" (#95). Accept the highlighted (first) license, as a user would.
                 val licensePromptAt = latestLicensePrompt(clean)
-                // Answer once: Ink repaints the picker, and a second Enter could confirm
-                // something else on the next screen.
                 if (!licenseAnswered && licensePromptAt >= 0 &&
                     clean.length - licensePromptAt > LICENSE_PROMPT_MIN_CHARS
                 ) {
-                    running.outputStream.write("\r\n".toByteArray())
-                    running.outputStream.flush()
+                    val details = clean.substring(licensePromptAt).trim().take(500)
+                    confirmSetup(running, AntigravitySetupPrompt(AntigravitySetupStep.LICENSE, details), "\r\n")
                     licenseAnswered = true
-                    mutableState.value = mutableState.value.copy(
-                        message = str(R.string.rt_agy_selecting_license),
-                    )
                 }
                 if (clean.contains("Account ineligible", true)) {
                     val reason = clean.substringAfterLast("Account ineligible", "")
@@ -203,7 +196,7 @@ class AntigravityAuthController(
                     if (running.isAlive) running.destroy()
                     // Confirm the sign-in works the way tasks use agy: headless,
                     // without a terminal, before calling the account connected.
-                    if (verifySignIn(runtime) == AntigravitySignInCheck.SIGNED_OUT) {
+                    if (verifySignIn(runtime) != AntigravitySignInCheck.SIGNED_IN) {
                         onSignedInChanged(false, null)
                         mutableState.value = AntigravityAuthState(
                             AntigravityAuthStatus.ERROR,
@@ -239,29 +232,15 @@ class AntigravityAuthController(
                     clean.contains("Terms of Service & Data Use", true) &&
                     clean.contains("help improve Antigravity CLI", true)
                 ) {
-                    // Optional interaction-data collection is selected by default.
-                    // PocketDev uses the privacy-preserving choice: Space clears
-                    // the checkbox, then two Tabs focus Done and Enter confirms.
-                    val optOutAndFinish = if (clean.contains("[x] Yes", true)) {
-                        " \t\t\r\n"
-                    } else {
-                        "\t\t\r\n"
-                    }
-                    running.outputStream.write(optOutAndFinish.toByteArray())
-                    running.outputStream.flush()
+                    val optOutAndFinish = if (clean.contains("[x] Yes", true)) " \t\t\r\n" else "\t\t\r\n"
+                    confirmSetup(running, AntigravitySetupPrompt(AntigravitySetupStep.TERMS), optOutAndFinish)
                     privacyScreenCompleted = true
-                    mutableState.value = mutableState.value.copy(
-                        message = str(R.string.rt_agy_finishing_setup),
-                    )
                 }
                 if (!workspaceTrustCompleted &&
                     clean.contains("Do you trust the contents of this project", true) &&
                     clean.contains("Yes, I trust this folder", true)
                 ) {
-                    // The authentication workspace is created and owned privately
-                    // by PocketDev and contains no user project files.
-                    running.outputStream.write("\r\n".toByteArray())
-                    running.outputStream.flush()
+                    confirmSetup(running, AntigravitySetupPrompt(AntigravitySetupStep.TRUST), "\r\n")
                     workspaceTrustCompleted = true
                 }
                 if (clean.contains("authentication failed", true) || clean.contains("failed to exchange", true)) {
@@ -285,6 +264,32 @@ class AntigravityAuthController(
             native.outputFile.delete() // OAuth terminal output is intentionally ephemeral.
             process = null
             codeSubmitted = false
+        }
+    }
+
+    fun respondToSetupPrompt(approved: Boolean) {
+        setupDecision?.complete(approved)
+    }
+
+    private suspend fun confirmSetup(running: Process, prompt: AntigravitySetupPrompt, input: String) {
+        val decision = CompletableDeferred<Boolean>()
+        setupDecision = decision
+        mutableState.value = mutableState.value.copy(
+            status = AntigravityAuthStatus.COMPLETING,
+            setupPrompt = prompt,
+        )
+        try {
+            val approved = withTimeoutOrNull(5 * 60 * 1_000L) {
+                while (running.isAlive && !decision.isCompleted) delay(100)
+                running.isAlive && decision.await()
+            }
+            check(approved != null) { str(R.string.rt_agy_session_expired) }
+            check(approved) { str(R.string.rt_agy_setup_cancelled) }
+            running.outputStream.write(input.toByteArray())
+            running.outputStream.flush()
+        } finally {
+            setupDecision = null
+            mutableState.value = mutableState.value.copy(setupPrompt = null)
         }
     }
 
@@ -343,7 +348,12 @@ class AntigravityAuthController(
 
     fun submitCode(code: String) {
         val value = code.trim()
-        require(value.isNotBlank()) { str(R.string.rt_agy_paste_code) }
+        require(value.isNotBlank() && value.length <= 4096 && value.none(Char::isISOControl)) {
+            str(R.string.rt_agy_paste_code)
+        }
+        check(mutableState.value.status == AntigravityAuthStatus.AWAITING_CODE) {
+            str(R.string.rt_agy_start_again)
+        }
         val running = process ?: error(str(R.string.rt_agy_start_again))
         check(running.isAlive) { str(R.string.rt_agy_session_expired) }
         // agy's interactive editor runs the PTY in raw mode and treats CR+LF as
@@ -393,6 +403,7 @@ class AntigravityAuthController(
     }
 
     fun cancel() {
+        respondToSetupPrompt(false)
         process?.destroy()
         mutableState.value = AntigravityAuthState(AntigravityAuthStatus.SIGNED_OUT)
     }

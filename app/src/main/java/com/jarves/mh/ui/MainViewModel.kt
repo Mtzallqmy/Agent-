@@ -50,6 +50,8 @@ import com.jarves.mh.network.ConnectionValidation
 import com.jarves.mh.network.ModelDiscoveryResult
 import com.jarves.mh.network.ProviderApiClient
 import com.jarves.mh.network.GitHubRepository
+import com.jarves.mh.network.GitHubWorkflowRun
+import com.jarves.mh.network.parseGitHubWorkflowRuns
 import com.jarves.mh.runtime.ClaudeRuntimeBridge
 import com.jarves.mh.runtime.DshRuntimeBridge
 import com.jarves.mh.runtime.AgentRegistry
@@ -2720,6 +2722,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { antigravityAuthController.beginLogin() }
     }
 
+    fun respondToAntigravitySetupPrompt(approved: Boolean) {
+        antigravityAuthController.respondToSetupPrompt(approved)
+    }
+
     fun submitAntigravityCode(code: String) {
         runCatching { antigravityAuthController.submitCode(code) }
             .onFailure { error -> _state.update { it.copy(toastMessage = error.message ?: str(R.string.vm_submit_code_failed)) } }
@@ -3909,7 +3915,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         "BROWSER" to "/bin/false",
     )
 
-    private fun runGitHubCli(arguments: List<String>): Pair<Int, String> {
+    private fun runGitHubCli(arguments: List<String>, timeoutSeconds: Long? = null): Pair<Int, String> {
         check(installer.isGitHubCliInstalled()) { str(R.string.vm_github_cli_missing) }
         val runtime = installer.installedRuntime()
         val outputFile = File(getApplication<Application>().cacheDir, "github-cli-${System.nanoTime()}.log")
@@ -3924,11 +3930,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 guestWorkspacePath = "/workspace/github-auth",
                 outputFile = outputFile,
             )
+            if (timeoutSeconds != null && !process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                error(str(R.string.github_actions_timeout))
+            }
             val exit = process.waitFor()
             exit to sanitizeTerminalOutput(outputFile.readTailText(MAX_PROCESS_OUTPUT_BYTES)).trim()
         } finally {
             outputFile.delete()
         }
+    }
+
+    internal suspend fun githubWorkflowRuns(repository: String): List<GitHubWorkflowRun> = withContext(Dispatchers.IO) {
+        require(repository.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")))
+        check(_state.value.githubAuthStatus == GitHubAuthStatus.CONNECTED) { str(R.string.projects_connect_github) }
+        val (exit, output) = runGitHubCli(
+            listOf(
+                "run", "list", "--repo", "github.com/$repository", "--limit", "20",
+                "--json", "databaseId,workflowName,displayTitle,headBranch,status,conclusion",
+            ),
+            timeoutSeconds = 45,
+        )
+        check(exit == 0) { output.lineSequence().lastOrNull { it.isNotBlank() } ?: str(R.string.github_actions_load_failed) }
+        parseGitHubWorkflowRuns(output)
     }
 
     private fun githubAccountLogin(): String? {

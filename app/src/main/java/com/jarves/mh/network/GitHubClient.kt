@@ -28,6 +28,30 @@ data class GitHubRepository(
     val updatedAt: String,
 )
 
+internal data class GitHubWorkflowRun(
+    val id: Long,
+    val name: String,
+    val title: String,
+    val branch: String,
+    val status: String,
+    val conclusion: String,
+)
+
+internal fun parseGitHubWorkflowRuns(output: String): List<GitHubWorkflowRun> {
+    val runs = JSONArray(output)
+    return (0 until runs.length()).map { index ->
+        val run = runs.getJSONObject(index)
+        GitHubWorkflowRun(
+            id = run.getLong("databaseId").also { require(it > 0) },
+            name = run.optString("workflowName"),
+            title = run.optString("displayTitle"),
+            branch = run.optString("headBranch"),
+            status = run.optString("status"),
+            conclusion = run.optString("conclusion").takeUnless { run.isNull("conclusion") }.orEmpty(),
+        )
+    }
+}
+
 sealed interface GitHubTokenPoll {
     data class Success(val accessToken: String) : GitHubTokenPoll
     data class Pending(val slowDown: Boolean = false) : GitHubTokenPoll
