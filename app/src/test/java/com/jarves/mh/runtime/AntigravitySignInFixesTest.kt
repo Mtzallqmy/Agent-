@@ -12,8 +12,8 @@ class AntigravitySignInFixesTest {
     fun knownOlderAntigravityVersionsReceiveThePinnedUpdate() {
         org.junit.Assert.assertTrue(isBelowAntigravityMinimum("1.1.27"))
         org.junit.Assert.assertTrue(isBelowAntigravityMinimum("1.5.9"))
-        org.junit.Assert.assertFalse(isBelowAntigravityMinimum("1.5.20"))
-        org.junit.Assert.assertFalse(isBelowAntigravityMinimum("1.5.21"))
+        org.junit.Assert.assertTrue(isBelowAntigravityMinimum("1.5.20"))
+        org.junit.Assert.assertFalse(isBelowAntigravityMinimum("1.6.1"))
         org.junit.Assert.assertFalse(isBelowAntigravityMinimum("1.10.0"))
     }
 
