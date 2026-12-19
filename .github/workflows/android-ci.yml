@@ -29,16 +29,9 @@ jobs:
       - name: Configure Android toolchain
         run: bash scripts/ci/setup-android.sh
       - name: Test and build
-        run: ./gradlew --no-daemon --stacktrace :app:testOnlineDebugUnitTest :app:assembleOnlineDebug :app:assembleOnlineRelease
+        run: ./gradlew --no-daemon --max-workers=4 --stacktrace :app:testOnlineDebugUnitTest :app:assembleOnlineDebug :app:assembleOnlineRelease :app:lintOnlineDebug
       - name: Verify debug package identity and ABI
-        run: |
-          apk=app/build/outputs/apk/online/debug/app-online-debug.apk
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/apksigner" verify --verbose "$apk"
-          "$tools/aapt" dump badging "$apk" > apk-metadata.txt
-          grep -F "package: name='io.github.mtzallqmy.agentstudio'" apk-metadata.txt
-          grep -Fx "sdkVersion:'28'" apk-metadata.txt
-          grep -Fx "native-code: 'arm64-v8a'" apk-metadata.txt
+        run: bash scripts/ci/verify-debug-apk.sh app/build/outputs/apk/online/debug/app-online-debug.apk .
       - name: Scan resolved release dependencies
         run: |
           ./gradlew --no-daemon -I scripts/ci/release-dependencies.init.gradle :app:writeReleaseDependencyInventory
@@ -53,6 +46,9 @@ jobs:
             app/build/test-results/testOnlineDebugUnitTest/*.xml
             app/build/outputs/apk/online/debug/app-online-debug.apk
             apk-metadata.txt
+            debug-signature.txt
+            app-online-debug.apk.sha256
+            app/build/reports/lint-results-onlineDebug.*
             app/build/reports/security/
 
   antigravity:

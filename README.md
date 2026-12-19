@@ -11,7 +11,9 @@ git submodule update --init --recursive
 ./gradlew :app:testOnlineDebugUnitTest :app:assembleOnlineDebug
 ```
 
-Antigravity installs separately from Google's Linux ARM64 distribution. The app checks the vendor checksum and the installed CLI version. The provider handles Google sign-in and CLI permissions. Chat uses the headless interface. Use interactive `agy` in the terminal for requests that require an interactive approval.
+Antigravity installs separately from Google's Linux ARM64 distribution. The app checks the vendor checksum and the installed CLI version. The provider handles Google sign-in and CLI permissions. New chats can opt into ACP in the Agent screen. With ACP the app forwards single-use choices provided by the CLI and shows tool outcomes separately. For sign-in and unsupported prompts, run interactive `agy` in the terminal.
+
+The optional Codex workspace tab connects to an isolated [Linux Codex App Server host](backend/README.md) configured per project. It is disabled until an HTTPS origin and project token are supplied. Changes stay on the remote checkout. PRoot on the phone shares the application UID and is suitable only for trusted projects.
 
 This development branch builds debug APKs for verification. Official APK updates will come from this repository's GitHub Releases. The [release readiness report](docs/agent-studio-release-readiness.md) records verification results and signing setup.
 
@@ -19,7 +21,9 @@ This development branch builds debug APKs for verification. Official APK updates
 
 يعمل Agent Studio على أجهزة ARM64 التي تعمل بنظام أندرويد 9 فأحدث. يُثبَّت بجانب Mobile Harness كحزمة مستقلة. لنقل المشاريع المدعومة استخدم التصدير من التطبيق الأصلي ثم الاستيراد في التطبيق الجديد. سجّل الدخول إلى كل مزوّد داخل التطبيق الجديد.
 
-يُثبَّت Antigravity من مصدر Google الرسمي. تستخدم الدردشة سياسة أذونات الأداة. لمراجعة طلب إذن تفاعليًا شغّل `agy` في الطرفية.
+يُثبَّت Antigravity من مصدر Google الرسمي. يمكن تفعيل ACP للمحادثات الجديدة من شاشة الوكيل. تظهر أزرار السماح والرفض لمرة واحدة عندما يوفرهما المزوّد. لتسجيل الدخول أو مراجعة الأذونات الأخرى شغّل `agy` في الطرفية.
+
+يتطلب تبويب Codex إعداد [مضيف Linux موثوق](backend/README.md) لكل مشروع واتصال HTTPS ورمزًا خاصًا بالمشروع. تبقى التعديلات على المضيف. افتح المشاريع الموثوقة فقط لأن PRoot يتشارك صلاحيات التطبيق.
 
 ## Upstream Mobile Harness documentation
 
