@@ -1028,7 +1028,16 @@ fun AgentScreen(
                 if (!viewedAgentInstalled || viewedAgent != state.agentKind) {
                     // Installation/selection guidance is shown directly below the tabs.
                 } else if (state.agentKind == AgentKind.ANTIGRAVITY) {
-                    Text(stringResource(R.string.st_antigravity_approval_warning), modifier = Modifier.padding(bottom = 12.dp))
+                    val mode = remember(context) { context.getSharedPreferences("agy-mode", 0) }
+                    var enabled by remember { mutableStateOf(mode.getBoolean("acp", false)) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.acp_mode), modifier = Modifier.weight(1f))
+                        Switch(checked = enabled, onCheckedChange = {
+                            enabled = it
+                            mode.edit().putBoolean("acp", it).apply()
+                        }, enabled = !state.isRunning)
+                    }
+                    Text(stringResource(R.string.acp_terminal), modifier = Modifier.padding(bottom = 12.dp))
                     AgentAntigravityCard(
                         state = state,
                         code = antigravityCode,

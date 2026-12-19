@@ -6,4 +6,7 @@
     <string name="update_http">تعذّر فحص التحديثات (HTTP %1$d).</string>
     <string name="update_network">تعذّر الاتصال بخادم التحديثات. تحقّق من الشبكة وأعد المحاولة.</string>
     <string name="update_invalid">بيانات التحديث غير صالحة.</string>
+    <string name="acp_mode">استخدام ACP في محادثات Antigravity الجديدة (تجريبي، بنموذج الأداة الافتراضي)</string>
+    <string name="acp_terminal">يعرض ACP طلبات الإذن لمرة واحدة عند دعمها. للموافقات الأخرى أو الإعداد أو تسجيل الدخول، شغّل agy في الطرفية التفاعلية.</string>
+    <string name="acp_sent">أُرسل القرار. بانتظار نتيجة المزوّد.</string>
 </resources>

@@ -5372,6 +5372,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     pendingApproval = event.request,
                     activity = listOf(ActivityItem(str(R.string.vm_waiting_approval), event.request.explanation, false)) + current.activity,
                 ), ActivityItem(str(R.string.vm_waiting_approval), event.request.explanation, false))
+                is RuntimeEvent.PermissionSent -> if (current.pendingApproval?.approvalId == event.approvalId) {
+                    appendWorkItem(current.copy(pendingApproval = null), ActivityItem("Antigravity", str(R.string.acp_sent)))
+                } else current
                 is RuntimeEvent.ToolApproved -> appendWorkItem(current.copy(
                     pendingApproval = null,
                     activity = listOf(ActivityItem(str(R.string.vm_applying_approved), str(R.string.vm_editing_project_files), false)) + current.activity,

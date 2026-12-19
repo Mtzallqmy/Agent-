@@ -141,7 +141,7 @@ private fun antigravityToolDetail(step: JSONObject, rawName: String): String {
         .orEmpty()
 }
 
-private fun redactToolDetail(value: String): String = value
+internal fun redactToolDetail(value: String): String = value
     .replace(Regex("(?i)(api[_-]?key|token|secret|password)(\\s*[=:]\\s*)([^\\s'\"]+)"), "$1$2••••")
     .replace(Regex("(?i)(authorization:\\s*bearer\\s+)[^\\s'\"]+"), "$1••••")
     .replace(Regex("\\s+"), " ")
@@ -192,6 +192,7 @@ class AntigravityRuntimeBridge(
     private val eventBus = MutableSharedFlow<RuntimeEvent>(extraBufferCapacity = 64)
     override val events: Flow<RuntimeEvent> = eventBus
     private val finished = ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var acp: AntigravityAcp? = null
     @Volatile private var activeProcess: Process? = null
     @Volatile private var activeSessionId: String? = null
     @Volatile private var userStopRequested = false
@@ -340,6 +341,7 @@ class AntigravityRuntimeBridge(
         runCatching {
             RuntimeTaskController.stopAction = {
                 userStopRequested = true
+                runCatching { acp?.cancel() }
                 activeProcess?.destroy()
             }
             startForegroundRuntime(projectSlug)
@@ -348,7 +350,10 @@ class AntigravityRuntimeBridge(
             val workspace = checkpoints.ensureWorkspace(projectId)
             checkpoints.createCheckpoint(projectId, workspace)
             val before = checkpoints.snapshot(workspace)
-            val command = antigravityCommand(model(), effort(), conversationId(projectId))
+            val existing = conversationId(projectId)?.takeIf(String::isNotBlank)
+            val useAcp = existing?.startsWith("acp:") ?: context.getSharedPreferences("agy-mode", 0).getBoolean("acp", false)
+            val command = if (useAcp) listOf(RuntimeInstaller.AGY_GUEST_PATH, "acp")
+                else antigravityCommand(model(), effort(), existing)
             val process = installer.process(
                 installed.proot,
                 installed.rootfs,
@@ -360,111 +365,160 @@ class AntigravityRuntimeBridge(
             )
             activeProcess = process
             if (userStopRequested) process.destroy()
-            val request = JSONObject()
-                .put("event", "user")
-                .put("message", JSONObject().put("content", antigravityWorkspacePrompt(projectSlug, prompt)))
-                .toString() + "\n"
-            process.outputStream.write(request.toByteArray())
-            process.outputStream.flush()
-            process.outputStream.close()
-
-            val native = process as? NativeSpawnProcess ?: error("Unsupported Antigravity process")
-            var offset = 0L
-            val pending = StringBuilder()
-            var resultSeen = false
-            var assistantTextSeen = false
-            var activeToolName: String? = null
-            var activeToolDetail = ""
-            var activeToolStartedAtMillis = 0L
-            var lastToolProgressAtMillis = 0L
-            suspend fun handleLine(line: String) {
-                when (val event = AntigravityEventParser.parse(line)) {
-                    is AntigravityParsedEvent.Initialized -> saveConversationId(projectId, event.conversationId)
-                    is AntigravityParsedEvent.Text -> {
-                        assistantTextSeen = true
-                        pushForegroundProgress(R.string.rt_bridge_working, "Antigravity")
-                        eventBus.emit(RuntimeEvent.AssistantDelta(sessionId, event.value))
-                    }
-                    is AntigravityParsedEvent.ToolStarted -> {
-                        activeToolName = event.name
-                        activeToolDetail = event.detail
-                        activeToolStartedAtMillis = System.currentTimeMillis()
-                        lastToolProgressAtMillis = activeToolStartedAtMillis
-                        pushForegroundProgress(
-                            AppStrings.get(context, R.string.rt_bridge_running_tool, event.name, event.detail),
-                        )
-                        eventBus.emit(RuntimeEvent.ToolStarted(sessionId, event.name, event.detail))
-                    }
-                    is AntigravityParsedEvent.ToolCompleted -> {
-                        if (activeToolName == event.name) activeToolName = null
-                        pushForegroundProgress(R.string.rt_bridge_working, "Antigravity")
-                        eventBus.emit(RuntimeEvent.ToolCompleted(sessionId, event.name, event.detail))
-                    }
-                    is AntigravityParsedEvent.Result -> {
-                        event.conversationId?.let { saveConversationId(projectId, it) }
-                        if (event.status.equals("SUCCESS", ignoreCase = true)) {
-                            if (!assistantTextSeen && !event.response.isNullOrBlank()) {
-                                assistantTextSeen = true
-                                eventBus.emit(RuntimeEvent.AssistantDelta(sessionId, event.response))
+            if (useAcp) {
+                val native = process as? NativeSpawnProcess ?: error("Unsupported Antigravity process")
+                val hint = AppStrings.get(context, R.string.acp_terminal)
+                val client = AntigravityAcp(
+                    sessionId, "/workspace/$projectSlug", existing?.removePrefix("acp:"),
+                    antigravityWorkspacePrompt(projectSlug, prompt), hint,
+                    save = { saveConversationId(projectId, "acp:$it") },
+                    send = { message ->
+                        synchronized(process.outputStream) {
+                            process.outputStream.write((message.toString() + "\n").toByteArray())
+                            process.outputStream.flush()
+                        }
+                    },
+                    emit = { eventBus.emit(it) },
+                )
+                acp = client
+                try {
+                    client.initialize()
+                    withTimeout(60 * 60_000L) {
+                        val pending = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(16 * 1024)
+                        native.outputFile.inputStream().use { input ->
+                            while (true) {
+                                val count = input.read(chunk)
+                                if (count <= 0) {
+                                    check(!userStopRequested && process.isAlive) { hint }
+                                    delay(50)
+                                    continue
+                                }
+                                for (i in 0 until count) {
+                                    if (chunk[i] == 10.toByte()) {
+                                        if (client.receive(pending.toString("UTF-8"))) return@withTimeout
+                                        pending.reset()
+                                    } else {
+                                        check(pending.size() < 4 * 1024 * 1024) { hint }
+                                        pending.write(chunk[i].toInt())
+                                    }
+                                }
                             }
-                            resultSeen = true
-                        } else {
-                            val error = event.error ?: event.status
-                            if (isStaleAntigravityConversation(error)) saveConversationId(projectId, "")
-                            throw AntigravitySessionException(friendlyError(error))
                         }
                     }
-                    null -> Unit
+                } finally {
+                    acp = null
+                    runCatching { process.outputStream.close() }
+                    stopAfterTerminalResult(process)
+                    native.outputFile.delete()
                 }
-            }
-            outputLoop@ while (process.isAlive || native.outputFile.length() > offset) {
-                val available = native.outputFile.length() - offset
-                if (available <= 0) {
-                    val now = System.currentTimeMillis()
-                    pushForegroundProgress(
-                        activeToolName?.let { name ->
-                            AppStrings.get(context, R.string.rt_bridge_running_tool, name, activeToolDetail)
-                        } ?: AppStrings.get(context, R.string.rt_bridge_working, "Antigravity"),
-                    )
-                    if (activeToolName == "Bash" && activeToolDetail.contains("gradle", ignoreCase = true) &&
-                        now - activeToolStartedAtMillis >= 10_000L && now - lastToolProgressAtMillis >= 10_000L
-                    ) {
-                        lastToolProgressAtMillis = now
-                        eventBus.emit(
-                            RuntimeEvent.ToolProgress(
-                                sessionId,
-                                "Bash",
-                                antigravityGradleProgress(activeToolDetail, now - activeToolStartedAtMillis),
-                            ),
-                        )
-                    }
-                    delay(50)
-                    continue
-                }
-                val bytes = ByteArray(minOf(available, 16L * 1024).toInt())
-                val count = RandomAccessFile(native.outputFile, "r").use { file ->
-                    file.seek(offset)
-                    file.read(bytes)
-                }
-                if (count <= 0) continue
-                offset += count
-                pending.append(bytes.decodeToString(0, count))
-                var newline = pending.indexOf("\n")
-                while (newline >= 0) {
-                    val line = pending.substring(0, newline).trimEnd('\r')
-                    pending.delete(0, newline + 1)
-                    handleLine(line)
-                    if (resultSeen) break@outputLoop
-                    newline = pending.indexOf("\n")
-                }
-            }
-            if (resultSeen) {
-                stopAfterTerminalResult(process)
             } else {
-                pending.toString().trim().takeIf(String::isNotEmpty)?.let { handleLine(it) }
-                val exit = process.waitFor()
-                check(exit == 0 && resultSeen) {
-                    friendlyError(pending.toString().takeLast(1_000).ifBlank { "Antigravity exited with code $exit" })
+                val request = JSONObject()
+                    .put("event", "user")
+                    .put("message", JSONObject().put("content", antigravityWorkspacePrompt(projectSlug, prompt)))
+                    .toString() + "\n"
+                process.outputStream.write(request.toByteArray())
+                process.outputStream.flush()
+                process.outputStream.close()
+
+                val native = process as? NativeSpawnProcess ?: error("Unsupported Antigravity process")
+                var offset = 0L
+                val pending = StringBuilder()
+                var resultSeen = false
+                var assistantTextSeen = false
+                var activeToolName: String? = null
+                var activeToolDetail = ""
+                var activeToolStartedAtMillis = 0L
+                var lastToolProgressAtMillis = 0L
+                suspend fun handleLine(line: String) {
+                    when (val event = AntigravityEventParser.parse(line)) {
+                        is AntigravityParsedEvent.Initialized -> saveConversationId(projectId, event.conversationId)
+                        is AntigravityParsedEvent.Text -> {
+                            assistantTextSeen = true
+                            pushForegroundProgress(R.string.rt_bridge_working, "Antigravity")
+                            eventBus.emit(RuntimeEvent.AssistantDelta(sessionId, event.value))
+                        }
+                        is AntigravityParsedEvent.ToolStarted -> {
+                            activeToolName = event.name
+                            activeToolDetail = event.detail
+                            activeToolStartedAtMillis = System.currentTimeMillis()
+                            lastToolProgressAtMillis = activeToolStartedAtMillis
+                            pushForegroundProgress(
+                                AppStrings.get(context, R.string.rt_bridge_running_tool, event.name, event.detail),
+                            )
+                            eventBus.emit(RuntimeEvent.ToolStarted(sessionId, event.name, event.detail))
+                        }
+                        is AntigravityParsedEvent.ToolCompleted -> {
+                            if (activeToolName == event.name) activeToolName = null
+                            pushForegroundProgress(R.string.rt_bridge_working, "Antigravity")
+                            eventBus.emit(RuntimeEvent.ToolCompleted(sessionId, event.name, event.detail))
+                        }
+                        is AntigravityParsedEvent.Result -> {
+                            event.conversationId?.let { saveConversationId(projectId, it) }
+                            if (event.status.equals("SUCCESS", ignoreCase = true)) {
+                                if (!assistantTextSeen && !event.response.isNullOrBlank()) {
+                                    assistantTextSeen = true
+                                    eventBus.emit(RuntimeEvent.AssistantDelta(sessionId, event.response))
+                                }
+                                resultSeen = true
+                            } else {
+                                val error = event.error ?: event.status
+                                if (isStaleAntigravityConversation(error)) saveConversationId(projectId, "")
+                                throw AntigravitySessionException(friendlyError(error))
+                            }
+                        }
+                        null -> Unit
+                    }
+                }
+                outputLoop@ while (process.isAlive || native.outputFile.length() > offset) {
+                    val available = native.outputFile.length() - offset
+                    if (available <= 0) {
+                        val now = System.currentTimeMillis()
+                        pushForegroundProgress(
+                            activeToolName?.let { name ->
+                                AppStrings.get(context, R.string.rt_bridge_running_tool, name, activeToolDetail)
+                            } ?: AppStrings.get(context, R.string.rt_bridge_working, "Antigravity"),
+                        )
+                        if (activeToolName == "Bash" && activeToolDetail.contains("gradle", ignoreCase = true) &&
+                            now - activeToolStartedAtMillis >= 10_000L && now - lastToolProgressAtMillis >= 10_000L
+                        ) {
+                            lastToolProgressAtMillis = now
+                            eventBus.emit(
+                                RuntimeEvent.ToolProgress(
+                                    sessionId,
+                                    "Bash",
+                                    antigravityGradleProgress(activeToolDetail, now - activeToolStartedAtMillis),
+                                ),
+                            )
+                        }
+                        delay(50)
+                        continue
+                    }
+                    val bytes = ByteArray(minOf(available, 16L * 1024).toInt())
+                    val count = RandomAccessFile(native.outputFile, "r").use { file ->
+                        file.seek(offset)
+                        file.read(bytes)
+                    }
+                    if (count <= 0) continue
+                    offset += count
+                    pending.append(bytes.decodeToString(0, count))
+                    var newline = pending.indexOf("\n")
+                    while (newline >= 0) {
+                        val line = pending.substring(0, newline).trimEnd('\r')
+                        pending.delete(0, newline + 1)
+                        handleLine(line)
+                        if (resultSeen) break@outputLoop
+                        newline = pending.indexOf("\n")
+                    }
+                }
+                if (resultSeen) {
+                    stopAfterTerminalResult(process)
+                } else {
+                    pending.toString().trim().takeIf(String::isNotEmpty)?.let { handleLine(it) }
+                    val exit = process.waitFor()
+                    check(exit == 0 && resultSeen) {
+                        friendlyError(pending.toString().takeLast(1_000).ifBlank { "Antigravity exited with code $exit" })
+                    }
                 }
             }
             val paths = checkpoints.changedFiles(workspace, before)
@@ -499,13 +553,13 @@ class AntigravityRuntimeBridge(
     }
 
     override suspend fun respondToApproval(request: ToolRequest, approved: Boolean) {
-        // Headless Antigravity applies its native permission policy.
-        // Use its interactive terminal for tools that require a prompt.
+        if (request.sessionId == activeSessionId) acp?.answer(request, approved)
     }
 
     override suspend fun stopSession(sessionId: String) {
         if (activeSessionId == sessionId) {
             userStopRequested = true
+            withContext(Dispatchers.IO) { runCatching { acp?.cancel() } }
             activeProcess?.destroy()
             emitFailure(sessionId, "Stopped by user")
         }

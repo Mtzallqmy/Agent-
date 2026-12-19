@@ -6,4 +6,7 @@
     <string name="update_http">Could not check for updates (HTTP %1$d).</string>
     <string name="update_network">Could not reach the update server. Check your connection and retry.</string>
     <string name="update_invalid">Invalid update manifest.</string>
+    <string name="acp_mode">Use ACP in new Antigravity chats (experimental, CLI default model)</string>
+    <string name="acp_terminal">ACP shows one-time permission requests when supported. For other approvals, setup or sign-in, run agy in the interactive terminal.</string>
+    <string name="acp_sent">Decision sent. Waiting for the provider to report the result.</string>
 </resources>

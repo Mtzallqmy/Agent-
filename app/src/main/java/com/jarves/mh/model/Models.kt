@@ -355,6 +355,7 @@ sealed interface RuntimeEvent {
         val detail: String,
     ) : RuntimeEvent
     data class ToolRequested(override val sessionId: String, val request: ToolRequest) : RuntimeEvent
+    data class PermissionSent(override val sessionId: String, val approvalId: String) : RuntimeEvent
     data class ToolApproved(override val sessionId: String, val approvalId: String) : RuntimeEvent
     data class ToolRejected(override val sessionId: String, val approvalId: String) : RuntimeEvent
     data class ToolCompleted(override val sessionId: String, val toolName: String, val summary: String) : RuntimeEvent
