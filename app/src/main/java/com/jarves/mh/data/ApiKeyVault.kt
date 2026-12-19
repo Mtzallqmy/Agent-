@@ -13,8 +13,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class ApiKeyVault(context: Context) {
-    private val preferences = context.getSharedPreferences("pocket_secrets", Context.MODE_PRIVATE)
+class ApiKeyVault(context: Context, preferencesName: String = "pocket_secrets") {
+    private val preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
     private val alias = "pocket-provider-key"
 
     @Synchronized

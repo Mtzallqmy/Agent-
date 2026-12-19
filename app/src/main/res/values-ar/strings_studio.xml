@@ -9,4 +9,16 @@
     <string name="acp_mode">استخدام ACP في محادثات Antigravity الجديدة (تجريبي، بنموذج الأداة الافتراضي)</string>
     <string name="acp_terminal">يعرض ACP طلبات الإذن لمرة واحدة عند دعمها. للموافقات الأخرى أو الإعداد أو تسجيل الدخول، شغّل agy في الطرفية التفاعلية.</string>
     <string name="acp_sent">أُرسل القرار. بانتظار نتيجة المزوّد.</string>
+    <string name="codex_name">Codex</string>
+    <string name="codex_remote">Codex على Linux</string>
+    <string name="codex_notice">اربط مضيفًا موثوقًا ومعزولًا لهذا المشروع. تُرسل الرسائل والقرارات فقط. تتغيّر الملفات على المضيف البعيد ولا يتاح الرفع إلى Git.</string>
+    <string name="codex_error">تحقّق من عنوان HTTPS والرمز ومعرّف المشروع. أعد الاتصال لقراءة آخر حالة قبل إرسال طلب آخر.</string>
+    <string name="codex_token">رمز المشروع</string>
+    <string name="codex_disconnect">نسيان الاتصال (قد تستمر المهمة البعيدة)</string>
+    <string name="codex_ready">جاهز</string>
+    <string name="codex_cancelling">جارٍ الإلغاء…</string>
+    <string name="codex_result">نتيجة المزوّد · %1$s</string>
+    <string name="codex_write">السماح بهذا التعديل مرة واحدة</string>
+    <string name="codex_prompt">رسالة إلى Codex البعيد</string>
+    <string name="codex_send">إرسال إلى المضيف</string>
 </resources>

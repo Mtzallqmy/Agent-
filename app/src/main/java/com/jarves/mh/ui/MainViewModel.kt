@@ -448,7 +448,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.value.activeChatId?.let { preferences.saveAgentConversation(AgentKind.ANTIGRAVITY, projectId, it, id) }
         },
     )
-    private val agentRegistry = AgentRegistry.builtIns(claudeRuntime, dshRuntime, antigravityRuntime)
+    private val agentRegistry = AgentRegistry.builtIns(
+        claudeRuntime, dshRuntime, antigravityRuntime,
+        com.jarves.mh.runtime.CodexDriver(ApiKeyVault(application, "studio_codex")),
+    )
+    internal val codex get() = agentRegistry.codex()
     private fun activeRuntime(): com.jarves.mh.runtime.RuntimeBridge = agentRegistry.require(_state.value.agentKind).runtime
     private val providerApi = ProviderApiClient(application)
     private fun appUpdater(): AppUpdater = AppUpdater(
@@ -4072,6 +4076,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             terminalHistoryFile(project.id).delete()
             androidBuildRecordFile(project.id).delete()
             preferences.deleteProjectChats(project.id)
+            codex.disconnect(project.id)
         }
     }
 

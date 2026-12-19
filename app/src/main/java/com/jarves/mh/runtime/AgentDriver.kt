@@ -13,7 +13,12 @@ enum class AgentCapability {
     INTERACTIVE_APPROVALS,
 }
 
-interface AgentDriver {
+sealed interface RegisteredAgent {
+    val stableId: String
+}
+
+interface AgentDriver : RegisteredAgent {
+    override val stableId: String get() = kind.stableId
     val kind: AgentKind
     val runtime: RuntimeBridge
     val capabilities: Set<AgentCapability>
@@ -29,8 +34,8 @@ private class BuiltInAgentDriver(
 ) : AgentDriver
 
 /** Single selection point for agent runtimes. Adding an agent does not change existing bridges. */
-class AgentRegistry(drivers: List<AgentDriver>) {
-    private val byId = drivers.associateBy { it.kind.stableId }
+class AgentRegistry(drivers: List<RegisteredAgent>) {
+    private val byId = drivers.associateBy { it.stableId }
 
     init {
         require(byId.size == drivers.size) { "Duplicate agent id" }
@@ -38,15 +43,19 @@ class AgentRegistry(drivers: List<AgentDriver>) {
     }
 
     fun require(kind: AgentKind): AgentDriver =
-        byId[kind.stableId] ?: error("Agent '${kind.stableId}' is not registered")
+        byId[kind.stableId] as? AgentDriver ?: error("Agent '${kind.stableId}' is not registered")
+
+    internal fun codex(): CodexDriver = byId["codex"] as CodexDriver
 
     companion object {
-        fun builtIns(
+        internal fun builtIns(
             claude: RuntimeBridge,
             deepSeek: RuntimeBridge,
             antigravity: RuntimeBridge,
+            codex: CodexDriver,
         ) = AgentRegistry(
             listOf(
+                codex,
                 BuiltInAgentDriver(
                     AgentKind.CLAUDE_CODE,
                     claude,

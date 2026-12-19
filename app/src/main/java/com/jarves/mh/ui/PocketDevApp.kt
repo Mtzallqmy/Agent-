@@ -293,6 +293,7 @@ private enum class RootScreen(@StringRes val labelRes: Int, val icon: ImageVecto
 }
 private enum class WorkspaceTab(@StringRes val labelRes: Int, val icon: ImageVector) {
     CHAT(R.string.tab_chat, Icons.Default.AutoAwesome),
+    CODEX(R.string.codex_name, Icons.Default.SmartToy),
     FILES(R.string.tab_files, Icons.Default.Folder),
     TERMINAL(R.string.tab_terminal, Icons.Default.Terminal),
     CHANGES(R.string.tab_changes, Icons.Default.Code),
@@ -407,6 +408,7 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
             onContinueHere = viewModel::activateReadOnlyProject,
         )
         state.activeProject != null && state.workspaceVisible -> WorkspaceScreen(
+            codex = viewModel.codex,
             state = state,
             onBack = viewModel::closeProject,
             onSend = viewModel::sendPrompt,
@@ -4454,6 +4456,7 @@ private fun ReadOnlyProjectScreen(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun WorkspaceScreen(
+    codex: com.jarves.mh.runtime.CodexDriver,
     state: AppUiState,
     onBack: () -> Unit,
     onSend: (String) -> Unit,
@@ -4831,6 +4834,7 @@ private fun WorkspaceScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (selectedTab) {
+                WorkspaceTab.CODEX -> state.activeProject?.let { CodexTab(codex, it.id) }
                 WorkspaceTab.CHAT -> ChatTab(
                     state.messages,
                     state.pendingApproval,

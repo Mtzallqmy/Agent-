@@ -37,6 +37,7 @@ printf '::notice title=Verified Google Linux ARM64::%s %s %s %s bytes\n' \
     "$version" "$url" "$digest" "$(stat -c%s agy.tar.gz)"
 tar -xOzf agy.tar.gz antigravity > agy
 chmod 700 agy
+printf "::notice title=Installed CLI bytes::%s\n" "$(stat -c%s agy)"
 timeout 20 ./agy --version | tee version.txt
 grep -Fx "$version" version.txt
 timeout 20 ./agy --help > help.txt 2>&1

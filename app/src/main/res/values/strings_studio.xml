@@ -9,4 +9,16 @@
     <string name="acp_mode">Use ACP in new Antigravity chats (experimental, CLI default model)</string>
     <string name="acp_terminal">ACP shows one-time permission requests when supported. For other approvals, setup or sign-in, run agy in the interactive terminal.</string>
     <string name="acp_sent">Decision sent. Waiting for the provider to report the result.</string>
+    <string name="codex_name">Codex</string>
+    <string name="codex_remote">Codex on Linux</string>
+    <string name="codex_notice">Connect a trusted, isolated host for this project. Only prompts and decisions are sent. Changes affect the remote checkout. No push is enabled.</string>
+    <string name="codex_error">Check the HTTPS address, token and project ID. Reconnect to read the latest state before sending another request.</string>
+    <string name="codex_token">Project token</string>
+    <string name="codex_disconnect">Forget this connection (the remote task may continue)</string>
+    <string name="codex_ready">Ready</string>
+    <string name="codex_cancelling">Cancelling…</string>
+    <string name="codex_result">Provider result · %1$s</string>
+    <string name="codex_write">Allow this patch once</string>
+    <string name="codex_prompt">Message to remote Codex</string>
+    <string name="codex_send">Send to host</string>
 </resources>
