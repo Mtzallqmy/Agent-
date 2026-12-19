@@ -30,3 +30,11 @@ grep -Ei 'acp|permission|approv|login|resume|conversation|stream|print|json|trus
 if grep -Eq '^[[:space:]]+acp[[:space:]]' help.txt; then
     timeout 20 ./agy acp --help
 fi
+# Make non-sensitive verification metadata available from the Checks API too.
+flags="$(grep -oE -- '--[a-z][a-z0-9-]*' help.txt | sort -u | xargs)"
+printf '::notice title=Verified Google Linux ARM64::%s %s %s %s bytes\n' \
+    "$version" "$url" "$digest" "$(stat -c%s agy.tar.gz)"
+printf '::notice title=Supported flags::%s\n' "$flags"
+if grep -Eq '^[[:space:]]+acp[[:space:]]' help.txt; then
+    echo '::notice title=Antigravity ACP::acp subcommand present'
+fi
