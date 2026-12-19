@@ -1,0 +1,9 @@
+<resources>
+    <string name="update_check">التحقّق من التحديثات</string>
+    <string name="update_checking">جارٍ التحقّق من التحديثات…</string>
+    <string name="update_current">تستخدم أحدث إصدار من Agent Studio.</string>
+    <string name="update_none">لم يُنشر إصدار مستقر بعد.</string>
+    <string name="update_http">تعذّر فحص التحديثات (HTTP %1$d).</string>
+    <string name="update_network">تعذّر الاتصال بخادم التحديثات. تحقّق من الشبكة وأعد المحاولة.</string>
+    <string name="update_invalid">بيانات التحديث غير صالحة.</string>
+</resources>

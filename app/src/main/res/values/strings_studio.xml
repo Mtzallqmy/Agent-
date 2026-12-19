@@ -1,0 +1,9 @@
+<resources>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_current">Agent Studio is up to date.</string>
+    <string name="update_none">No stable release has been published yet.</string>
+    <string name="update_http">Could not check for updates (HTTP %1$d).</string>
+    <string name="update_network">Could not reach the update server. Check your connection and retry.</string>
+    <string name="update_invalid">Invalid update manifest.</string>
+</resources>

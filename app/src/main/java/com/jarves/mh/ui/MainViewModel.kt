@@ -95,6 +95,7 @@ import com.jarves.mh.runtime.inferAndroidBuildStage
 import com.jarves.mh.runtime.isDebugApkStale
 import com.jarves.mh.runtime.parseAndroidBuildIssues
 import com.jarves.mh.update.AppUpdateInfo
+import com.jarves.mh.update.UpdateCheck
 import com.jarves.mh.update.AppUpdater
 import java.io.File
 import java.io.RandomAccessFile
@@ -136,7 +137,7 @@ private val ANTIGRAVITY_IDLE_AUTH_STATES = setOf(
 )
 
 enum class ApiPingStatus { IDLE, PINGING, OK, FAILED }
-enum class AppUpdateStatus { AVAILABLE, PERMISSION_REQUIRED, DOWNLOADING, INSTALLING, ERROR }
+enum class AppUpdateStatus { CHECKING, CURRENT, UNPUBLISHED, CHECK_FAILED, AVAILABLE, PERMISSION_REQUIRED, DOWNLOADING, INSTALLING, ERROR }
 enum class GitHubAuthStatus { DISCONNECTED, STARTING, AWAITING_USER, CONNECTED, ERROR }
 
 data class ExportSelection(
@@ -2373,15 +2374,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val updateCheckLock = kotlinx.coroutines.sync.Mutex()
+
     fun checkForAppUpdate(force: Boolean = false) {
-        if (!force && System.currentTimeMillis() - preferences.lastAppUpdateCheckMillis < 24L * 60L * 60L * 1000L) return
+        if (!updateCheckLock.tryLock()) return
         viewModelScope.launch(Dispatchers.IO) {
-            val update = runCatching { appUpdater().check() }.getOrNull()
-            preferences.lastAppUpdateCheckMillis = System.currentTimeMillis()
-            if (update != null) {
+            try {
+                if (_state.value.appUpdateStatus == AppUpdateStatus.DOWNLOADING) return@launch
+                val last = preferences.lastAppUpdateCheckMillis
+                if (!force && last > 0 && System.currentTimeMillis() - last in 0L until 86_400_000L) return@launch
+                _state.update { it.copy(appUpdateStatus = AppUpdateStatus.CHECKING, appUpdate = null, appUpdateError = null) }
+                val channel = debugUpdateManifestUrl()
+                val result = appUpdater().check()
+                if (channel != debugUpdateManifestUrl()) return@launch
+                if (result !is UpdateCheck.Failed) preferences.lastAppUpdateCheckMillis = System.currentTimeMillis()
                 _state.update {
-                    it.copy(appUpdate = update, appUpdateStatus = AppUpdateStatus.AVAILABLE, appUpdateError = null)
+                    when (result) {
+                        is UpdateCheck.Available -> it.copy(appUpdate = result.info, appUpdateStatus = AppUpdateStatus.AVAILABLE)
+                        UpdateCheck.Current -> it.copy(appUpdateStatus = AppUpdateStatus.CURRENT)
+                        UpdateCheck.Unpublished -> it.copy(appUpdateStatus = AppUpdateStatus.UNPUBLISHED)
+                        is UpdateCheck.Failed -> it.copy(
+                            appUpdateStatus = AppUpdateStatus.CHECK_FAILED,
+                            appUpdateError = result.httpCode?.let { code -> str(result.reason, code) } ?: str(result.reason),
+                        )
+                    }
                 }
+            } finally {
+                updateCheckLock.unlock()
+                if (_state.value.appUpdateStatus == AppUpdateStatus.CHECKING) checkForAppUpdate(force = true)
             }
         }
     }

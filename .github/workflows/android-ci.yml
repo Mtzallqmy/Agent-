@@ -1,7 +1,7 @@
 name: Android CI
 on:
   push:
-    branches: [main, studio-foundation]
+    branches: [main, studio-foundation, studio/agent-studio-upgrades]
   pull_request:
     branches: [main]
   workflow_dispatch:

@@ -9,11 +9,7 @@ import com.jarves.mh.BuildConfig
 import com.jarves.mh.R
 import com.jarves.mh.ui.AppStrings
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
-import org.json.JSONObject
 
 data class AppUpdateInfo(
     val versionCode: Long,
@@ -38,41 +34,9 @@ class AppUpdater(
     private fun str(@androidx.annotation.StringRes id: Int, vararg args: Any): String =
         AppStrings.get(context, id, *args)
 
-    fun check(): AppUpdateInfo? {
-        val manifestUrl = manifestUrlOverride.ifBlank { BuildConfig.APP_UPDATE_MANIFEST_URL }
-        if (!manifestUrl.startsWith("https://")) return null
-        val connection = URL(manifestUrl).openConnection() as HttpURLConnection
-        return try {
-            connection.connectTimeout = 8_000
-            connection.readTimeout = 10_000
-            connection.instanceFollowRedirects = true
-            connection.setRequestProperty("Accept", "application/json")
-            val code = connection.responseCode
-            if (code !in 200..299) return null
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val root = JSONObject(body)
-            val versionCode = root.optLong("versionCode")
-            if (versionCode <= BuildConfig.VERSION_CODE) return null
-            val artifact = root.optJSONObject("artifacts")?.optJSONObject(BuildConfig.APP_VARIANT)
-                ?: root.optJSONObject(BuildConfig.APP_VARIANT)
-                ?: root
-            val url = artifact.optString("url").ifBlank { artifact.optString("apkUrl") }
-            if (!url.startsWith("https://")) return null
-            val checksum = artifact.optString("sha256").lowercase()
-            val size = artifact.optLong("sizeBytes", -1L)
-            if (!checksum.matches(SHA256_PATTERN) || size <= 0L) return null
-            AppUpdateInfo(
-                versionCode = versionCode,
-                versionName = root.optString("versionName", versionCode.toString()),
-                apkUrl = url,
-                sha256 = checksum,
-                sizeBytes = size,
-                notes = root.optString("notes"),
-            )
-        } finally {
-            connection.disconnect()
-        }
-    }
+    private val transport = UpdateTransport({ id, code -> str(id, code) })
+
+    fun check(): UpdateCheck = transport.check(manifestUrlOverride.ifBlank { BuildConfig.APP_UPDATE_MANIFEST_URL })
 
     fun download(info: AppUpdateInfo, progress: (Long, Long) -> Unit): File = synchronized(downloadLock) {
         require(info.sha256.matches(SHA256_PATTERN) && info.sizeBytes > 0L && info.apkUrl.startsWith("https://"))
@@ -83,65 +47,10 @@ class AppUpdater(
         directory.listFiles()?.filter { it.name.startsWith("$basename-") && it.name.endsWith(".part") && it != partial }
             ?.forEach { it.delete() }
 
-        if (partial.length() > info.sizeBytes) partial.delete()
-        if (partial.length() < info.sizeBytes) downloadBytes(info, partial, progress)
-        check(partial.length() == info.sizeBytes && sha256(partial) == info.sha256) {
-            partial.delete()
-            str(R.string.rt_update_checksum_failed)
-        }
-        try {
-            verifyApk(partial, info.versionCode)
-        } catch (failure: Exception) {
-            partial.delete()
-            throw failure
-        }
+        transport.stage(info, partial, progress, ::verifyApk)
         Os.rename(partial.absolutePath, target.absolutePath)
         progress(info.sizeBytes, info.sizeBytes)
         target
-    }
-
-    private fun downloadBytes(info: AppUpdateInfo, partial: File, progress: (Long, Long) -> Unit) {
-        val offset = partial.length()
-        val connection = URL(info.apkUrl).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 30_000
-            connection.instanceFollowRedirects = true
-            connection.setRequestProperty("Accept-Encoding", "identity")
-            if (offset > 0L) connection.setRequestProperty("Range", "bytes=$offset-")
-            val code = connection.responseCode
-            val resume = code == HttpURLConnection.HTTP_PARTIAL && offset > 0L
-            if (resume) {
-                val expectedRange = "bytes $offset-${info.sizeBytes - 1}/${info.sizeBytes}"
-                check(connection.getHeaderField("Content-Range") == expectedRange) {
-                    partial.delete()
-                    str(R.string.rt_update_download_failed, code)
-                }
-            } else {
-                if (code == 416) partial.delete()
-                check(code == HttpURLConnection.HTTP_OK) { str(R.string.rt_update_download_failed, code) }
-            }
-            var downloaded = if (resume) offset else 0L
-            progress(downloaded, info.sizeBytes)
-            FileOutputStream(partial, resume).use { output ->
-                connection.inputStream.use { input ->
-                    val buffer = ByteArray(128 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        check(count.toLong() <= info.sizeBytes - downloaded) {
-                            str(R.string.rt_update_checksum_failed)
-                        }
-                        output.write(buffer, 0, count)
-                        downloaded += count
-                        progress(downloaded, info.sizeBytes)
-                    }
-                }
-            }
-            check(downloaded == info.sizeBytes) { str(R.string.rt_update_checksum_failed) }
-        } finally {
-            connection.disconnect()
-        }
     }
 
     @Suppress("DEPRECATION")
@@ -172,17 +81,6 @@ class AppUpdater(
             info.signatures
         }
         return signers.orEmpty().map { sha256(it.toByteArray()) }.toSet()
-    }
-
-    private fun sha256(file: File): String = file.inputStream().use { input ->
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(128 * 1024)
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            digest.update(buffer, 0, count)
-        }
-        digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")

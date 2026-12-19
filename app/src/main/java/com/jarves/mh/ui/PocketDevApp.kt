@@ -2550,6 +2550,7 @@ private fun RootScreenHost(
                     onPing = viewModel::pingApi,
                     onToggleTheme = viewModel::toggleTheme,
                     onInstallUpdate = viewModel::installAppUpdate,
+                    onCheckUpdate = { viewModel.checkForAppUpdate(force = true) },
                 )
                 RootScreen.AGENT -> AgentScreen(
                     state = state,
@@ -3628,6 +3629,7 @@ private fun ProjectsScreen(
     onPing: () -> Unit,
     onToggleTheme: () -> Unit,
     onInstallUpdate: () -> Unit,
+    onCheckUpdate: () -> Unit,
 ) {
     var showCreate by rememberSaveable { mutableStateOf(false) }
     var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
@@ -3806,6 +3808,24 @@ private fun ProjectsScreen(
                     }
                 }
             }
+            if (state.appUpdate == null) {
+                item {
+                    Column {
+                        val status = when (state.appUpdateStatus) {
+                            AppUpdateStatus.CHECKING -> stringResource(R.string.update_checking)
+                            AppUpdateStatus.CURRENT -> stringResource(R.string.update_current)
+                            AppUpdateStatus.UNPUBLISHED -> stringResource(R.string.update_none)
+                            else -> state.appUpdateError
+                        }
+                        status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                        if (state.appUpdateStatus != AppUpdateStatus.CHECKING) {
+                            TextButton(onClick = onCheckUpdate) {
+                                Text(stringResource(if (state.appUpdateStatus == AppUpdateStatus.CHECK_FAILED) R.string.action_retry else R.string.update_check))
+                            }
+                        }
+                    }
+                }
+            }
             state.appUpdate?.let { update ->
                 item {
                     Surface(
@@ -3820,7 +3840,7 @@ private fun ProjectsScreen(
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Mobile Harness ${update.versionName}", fontWeight = FontWeight.Bold)
+                                Text("Agent Studio ${update.versionName}", fontWeight = FontWeight.Bold)
                                 Text(stringResource(R.string.ws_update_ready), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(stringResource(R.string.ws_update), color = PocketOrange, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -4153,7 +4173,7 @@ private fun ProjectsScreen(
                         }
                     },
                 ) {
-                    Text(when { !canInstall -> stringResource(R.string.ws_grant_permission); downloading -> stringResource(R.string.ws_downloading_ellipsis); installing -> stringResource(R.string.tools_installing); else -> stringResource(R.string.ws_download_and_install) })
+                    Text(when { state.appUpdateStatus == AppUpdateStatus.ERROR -> stringResource(R.string.action_retry); !canInstall -> stringResource(R.string.ws_grant_permission); downloading -> stringResource(R.string.ws_downloading_ellipsis); installing -> stringResource(R.string.tools_installing); else -> stringResource(R.string.ws_download_and_install) })
                 }
             },
             dismissButton = { if (!installing) TextButton(onClick = { showUpdateDialog = false }) { Text(stringResource(R.string.ws_later)) } },
