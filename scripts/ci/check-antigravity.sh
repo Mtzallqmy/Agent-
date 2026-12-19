@@ -21,19 +21,19 @@ printf 'Official Linux ARM64 %s\n%s\n%s\n' "$version" "$url" "$digest"
 curl -fsS --max-time 180 --retry 2 "$url" -o agy.tar.gz
 printf '%s  agy.tar.gz\n' "$digest" | sha512sum --check
 wc -c agy.tar.gz
+printf '::notice title=Verified Google Linux ARM64::%s %s %s %s bytes\n' \
+    "$version" "$url" "$digest" "$(stat -c%s agy.tar.gz)"
 tar -xOzf agy.tar.gz antigravity > agy
 chmod 700 agy
 timeout 20 ./agy --version | tee version.txt
 grep -Fx "$version" version.txt
-timeout 20 ./agy --help > help.txt
+timeout 20 ./agy --help > help.txt 2>&1
 grep -Ei 'acp|permission|approv|login|resume|conversation|stream|print|json|trust' help.txt || true
 if grep -Eq '^[[:space:]]+acp[[:space:]]' help.txt; then
     timeout 20 ./agy acp --help
 fi
 # Make non-sensitive verification metadata available from the Checks API too.
-flags="$(grep -oE -- '--[a-z][a-z0-9-]*' help.txt | sort -u | xargs)"
-printf '::notice title=Verified Google Linux ARM64::%s %s %s %s bytes\n' \
-    "$version" "$url" "$digest" "$(stat -c%s agy.tar.gz)"
+flags="$(grep -oE -- '--[a-z][a-z0-9-]*' help.txt | sort -u | xargs || true)"
 printf '::notice title=Supported flags::%s\n' "$flags"
 if grep -Eq '^[[:space:]]+acp[[:space:]]' help.txt; then
     echo '::notice title=Antigravity ACP::acp subcommand present'
