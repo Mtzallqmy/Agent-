@@ -141,7 +141,7 @@ private fun antigravityToolDetail(step: JSONObject, rawName: String): String {
         .orEmpty()
 }
 
-internal fun redactToolDetail(value: String): String = value
+internal fun redactToolDetail(value: String): String = com.jarves.mh.redactDiagnostic(value)
     .replace(Regex("(?i)(api[_-]?key|token|secret|password)(\\s*[=:]\\s*)([^\\s'\"]+)"), "$1$2••••")
     .replace(Regex("(?i)(authorization:\\s*bearer\\s+)[^\\s'\"]+"), "$1••••")
     .replace(Regex("\\s+"), " ")

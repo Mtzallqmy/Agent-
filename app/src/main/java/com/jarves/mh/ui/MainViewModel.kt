@@ -317,6 +317,7 @@ data class AppUiState(
     val githubMessage: String? = null,
     val githubRepositories: List<GitHubRepository> = emptyList(),
     val githubRepositoriesLoading: Boolean = false,
+    val recentProjectId: String? = null,
     val activeProject: Project? = null,
     val workspaceVisible: Boolean = false,
     val readOnlyProject: Project? = null,
@@ -530,6 +531,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .getOrDefault(com.jarves.mh.ui.theme.AppThemeMode.DARK),
             languageCode = preferences.languageCode,
             projects = preferences.loadProjects(),
+            recentProjectId = preferences.recentProjectId,
             githubAuthStatus = GitHubAuthStatus.DISCONNECTED,
             githubLogin = preferences.githubLogin.takeIf(String::isNotBlank),
             selectedDevStacks = preferences.selectedDevStacks.mapNotNull { name ->
@@ -1126,7 +1128,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> str(R.string.an_exit_crash)
         }
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(exit.timestamp))
-        return ("$reason · $time" + exit.description?.takeIf(String::isNotBlank)?.let { " · ${it.take(160)}" }.orEmpty())
+        return ("$reason · $time" + exit.description?.takeIf(String::isNotBlank)?.let { " · ${com.jarves.mh.redactDiagnostic(it).take(160)}" }.orEmpty())
             .also { cachedRecentExitSummary = it }
     }
 
@@ -1580,7 +1582,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 val exitCode = process.waitFor()
-                val buildOutput = sanitizeTerminalOutput(native.outputFile.readTailText(MAX_PROCESS_OUTPUT_BYTES))
+                val buildOutput = com.jarves.mh.redactDiagnostic(sanitizeTerminalOutput(native.outputFile.readTailText(MAX_PROCESS_OUTPUT_BYTES)))
                 finalExitCode = exitCode
                 finalOutput = buildOutput
                 if (androidBuildStopRequested) throw java.util.concurrent.CancellationException("Build cancelled")
@@ -2081,7 +2083,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val location = Regex("([A-Za-z0-9_]+\\.(?:kt|java)):(\\d+)").find(raw)
         _state.update { current ->
             val line = AndroidLogLine(
-                id = System.nanoTime(), text = raw, level = level,
+                id = System.nanoTime(), text = com.jarves.mh.redactDiagnostic(raw), level = level,
                 filePath = location?.groupValues?.getOrNull(1), line = location?.groupValues?.getOrNull(2)?.toIntOrNull(),
             )
             current.copy(androidLogcat = current.androidLogcat.copy(lines = (current.androidLogcat.lines + line).takeLast(MAX_LOGCAT_LINES)))
@@ -3211,13 +3213,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val chats = preferences.loadProjectChats(project.id).ifEmpty {
             listOf(ProjectChat(title = str(R.string.vm_main_chat))).also { preferences.saveProjectChats(project.id, it) }
         }
-        val activeChat = chats.first()
+        val activeChat = chats.firstOrNull { it.id == preferences.recentChatId(project.id) } ?: chats.first()
+        preferences.rememberSession(project.id, activeChat.id)
         val saved = preferences.loadMessages(project.id, activeChat.id)
         val msgs = saved.ifEmpty { listOf(ChatMessage(fromUser = false, text = "Hi! Tell me what you want to build or change.")) }
         val androidBuild = loadAndroidBuildRecord(project.id)
         _state.update {
             it.copy(
                 activeProject = project,
+                recentProjectId = project.id,
                 workspaceVisible = true,
                 readOnlyProject = null,
                 readOnlyProjectChats = emptyList(),
@@ -3388,6 +3392,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 projects = listOf(project) + it.projects,
                 activeProject = project,
+                recentProjectId = project.id,
                 workspaceVisible = true,
                 messages = listOf(ChatMessage(fromUser = false, text = "Hi! Tell me what you want to build or change.")),
                 liveProcess = emptyList(),
@@ -3414,6 +3419,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         File(getApplication<Application>().filesDir, "workspaces/${project.id}").mkdirs()
         val firstChat = ProjectChat(title = str(R.string.vm_new_chat))
         preferences.saveProjectChats(project.id, listOf(firstChat))
+        preferences.rememberSession(project.id, firstChat.id)
         _state.update { it.copy(projectChats = listOf(firstChat), activeChatId = firstChat.id) }
         refreshProjectFiles()
     }
@@ -4190,6 +4196,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.isRunning) return
         persistMessages()
         val chat = ProjectChat(title = str(R.string.vm_new_chat))
+        preferences.rememberSession(project.id, chat.id)
         val chats = listOf(chat) + _state.value.projectChats
         preferences.saveProjectChats(project.id, chats)
         _state.update {
@@ -4213,6 +4220,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (current.isRunning || current.activeChatId == chatId) return
         val chat = current.projectChats.firstOrNull { it.id == chatId } ?: return
         persistMessages()
+        preferences.rememberSession(project.id, chat.id)
         val saved = preferences.loadMessages(project.id, chat.id)
         _state.update {
             it.copy(

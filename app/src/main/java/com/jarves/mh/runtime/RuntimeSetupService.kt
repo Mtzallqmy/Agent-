@@ -55,7 +55,7 @@ object RuntimeSetupController {
         runCatching {
             val json = JSONObject(file.readText())
             val logsJson = json.optJSONArray("logs") ?: JSONArray()
-            val logs = (0 until logsJson.length()).map { logsJson.optString(it) }
+            val logs = (0 until logsJson.length()).map { sanitize(logsJson.optString(it)) }
             mutableSnapshot.value = RuntimeSetupSnapshot(
                 status = runCatching { RuntimeSetupStatus.valueOf(json.optString("status")) }
                     .getOrDefault(RuntimeSetupStatus.IDLE),
@@ -115,7 +115,7 @@ object RuntimeSetupController {
                 // Raw command output changes length constantly. Keep the headline stage
                 // stable and show changing lines only in the live terminal panel.
                 message = when (event.event) {
-                    RuntimeInstallEvent.STAGE, RuntimeInstallEvent.DOWNLOAD -> event.message
+                    RuntimeInstallEvent.STAGE, RuntimeInstallEvent.DOWNLOAD -> sanitize(event.message)
                     else -> current.message
                 },
                 progress = maxOf(current.progress, event.fraction.coerceIn(0f, 1f)),
@@ -161,7 +161,7 @@ object RuntimeSetupController {
         val friendly = when {
             offline -> AppStrings.get(context, R.string.rt_setup_offline)
             interruptedDpkg -> AppStrings.get(context, R.string.rt_setup_dpkg_interrupted)
-            else -> error.message.orEmpty().lineSequence().lastOrNull { it.isNotBlank() }
+            else -> com.jarves.mh.redactDiagnostic(error.message.orEmpty()).lineSequence().lastOrNull { it.isNotBlank() }
                 ?.take(220)
                 ?: AppStrings.get(context, R.string.rt_setup_failed_generic)
         }
@@ -192,7 +192,7 @@ object RuntimeSetupController {
         )
     }
 
-    fun fullLog(context: Context): String = logFile(context).readTailText(MAX_LOG_BYTES.toInt())
+    fun fullLog(context: Context): String = com.jarves.mh.redactDiagnostic(logFile(context).readTailText(MAX_LOG_BYTES.toInt()))
 
     private fun set(context: Context, value: RuntimeSetupSnapshot) {
         mutableSnapshot.value = value
@@ -228,7 +228,7 @@ object RuntimeSetupController {
         }
     }
 
-    private fun sanitize(line: String): String = line.filter { it == '\t' || it.code >= 32 }.take(500)
+    private fun sanitize(line: String): String = com.jarves.mh.redactDiagnostic(line).filter { it == '\t' || it.code >= 32 }.take(500)
     private fun stateFile(context: Context) = File(context.filesDir, "setup/runtime-setup-state.json").apply { parentFile?.mkdirs() }
     private fun logFile(context: Context) = File(context.filesDir, "setup/runtime-setup.log")
     private fun JSONObject.optLongOrNull(name: String): Long? = if (has(name) && !isNull(name)) optLong(name) else null

@@ -66,7 +66,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -172,13 +171,18 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Tab
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -293,10 +297,10 @@ private enum class RootScreen(@StringRes val labelRes: Int, val icon: ImageVecto
 }
 private enum class WorkspaceTab(@StringRes val labelRes: Int, val icon: ImageVector) {
     CHAT(R.string.tab_chat, Icons.Default.AutoAwesome),
-    CODEX(R.string.codex_name, Icons.Default.SmartToy),
     FILES(R.string.tab_files, Icons.Default.Folder),
     TERMINAL(R.string.tab_terminal, Icons.Default.Terminal),
     CHANGES(R.string.tab_changes, Icons.Default.Code),
+    CODEX(R.string.codex_name, Icons.Default.SmartToy),
     PREVIEW(R.string.tab_preview, Icons.Default.Preview),
 }
 
@@ -1307,7 +1311,7 @@ private fun RuntimeSetupPromptScreen(
                         SpecRow(
                             icon = Icons.Default.Storage,
                             label = stringResource(R.string.runtime_setup_download_req),
-                            value = stringResource(R.string.runtime_setup_download_range),
+                            value = toolchainDownloadSummary(selectedStacks, selectedAgent),
                             statusOk = true,
                         )
                         Text(
@@ -1504,6 +1508,7 @@ private fun RuntimeSetupPromptScreen(
                         fontSize = 11.sp,
                     )
                 }
+                Text(stringResource(R.string.studio_trust), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
 
                 Button(
@@ -1548,13 +1553,6 @@ private fun RuntimeSetupPromptScreen(
     }
 }
 
-private const val CORE_RUNTIME_DOWNLOAD_MB = 69
-private const val CLAUDE_RUNTIME_DOWNLOAD_MB = 72
-private const val DSH_RUNTIME_DOWNLOAD_MB = 27
-private const val AGY_RUNTIME_DOWNLOAD_MB = 121
-private const val PYTHON_RUNTIME_DOWNLOAD_MB = 55
-private const val ANDROID_RUNTIME_DOWNLOAD_MB = 570
-
 @Composable
 private fun setupTimeEstimate(selected: Set<DevStack>): String {
     var minimumMinutes = 3
@@ -1582,28 +1580,23 @@ private fun setupTimeEstimate(selected: Set<DevStack>): String {
 private fun stackDownloadLabel(stack: DevStack): String = when {
     stack == DevStack.WEB -> " · " + stringResource(R.string.ws_stack_included)
     BuildConfig.OFFLINE_RUNTIME_BUNDLES && stack in setOf(DevStack.PYTHON, DevStack.ANDROID) -> " · " + stringResource(R.string.ws_stack_included)
-    !BuildConfig.OFFLINE_RUNTIME_BUNDLES && stack == DevStack.PYTHON -> " · 55 MB"
+    !BuildConfig.OFFLINE_RUNTIME_BUNDLES && stack == DevStack.PYTHON -> " · 56 MB"
     !BuildConfig.OFFLINE_RUNTIME_BUNDLES && stack == DevStack.ANDROID -> " · 570 MB"
     else -> ""
 }
 
 @Composable
 private fun toolchainDownloadSummary(selected: Set<DevStack>, agent: AgentKind): String {
-    if (BuildConfig.OFFLINE_RUNTIME_BUNDLES) return stringResource(R.string.ws_bundles_included_offline)
-    val total = CORE_RUNTIME_DOWNLOAD_MB +
-        when (agent) {
-            AgentKind.CLAUDE_CODE -> CLAUDE_RUNTIME_DOWNLOAD_MB
-            AgentKind.DEEPSEEK_HARNESS -> DSH_RUNTIME_DOWNLOAD_MB
-            AgentKind.ANTIGRAVITY -> AGY_RUNTIME_DOWNLOAD_MB
-        } +
-        (if (DevStack.PYTHON in selected) PYTHON_RUNTIME_DOWNLOAD_MB else 0) +
-        (if (DevStack.ANDROID in selected) ANDROID_RUNTIME_DOWNLOAD_MB else 0)
+    val estimate = runtimeEstimate(agent, selected, BuildConfig.OFFLINE_RUNTIME_BUNDLES)
+    val total = estimate.downloadMb
+    val free = LocalContext.current.filesDir.usableSpace / 1_000_000
+    val storage = stringResource(R.string.studio_space, estimate.freeMb, free)
     val laterPackages = selected.intersect(setOf(DevStack.CPP, DevStack.PHP))
     val downloadText = stringResource(R.string.ws_download_total_mb, total)
     val laterText = stringResource(R.string.ws_download_c_php_later)
     val wifiText = stringResource(R.string.ws_download_wifi_recommended)
     return buildString {
-        append(downloadText)
+        append(downloadText).append("\n").append(storage)
         if (laterPackages.isNotEmpty()) append(" · ").append(laterText)
         if (total >= 500) append(" · ").append(wifiText)
     }
@@ -2415,7 +2408,7 @@ private fun StartupErrorScreen(
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(28.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(28.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -2437,7 +2430,7 @@ private fun StartupErrorScreen(
                 Spacer(Modifier.height(12.dp))
                 OutlinedButton(
                     onClick = {
-                        clipboard.setText(AnnotatedString(logs.joinToString("\n")))
+                        clipboard.setText(AnnotatedString(com.jarves.mh.redactDiagnostic(logs.joinToString("\n"))))
                         Toast.makeText(context, context.getString(R.string.ws_setup_log_copied), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -3670,56 +3663,23 @@ private fun ProjectsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text(stringResource(R.string.projects_hero_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.projects_hero_desc), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        onClick = onCreateQuickProject,
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Chat,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.projects_quick_project),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { showCreate = true },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.projects_new_project),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                val recent = projects.firstOrNull { it.id == state.recentProjectId }
+                if (recent != null) {
+                    FilledTonalButton(onClick = { onOpen(recent) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        Icon(Icons.Default.History, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.studio_resume, recent.name))
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Icon(Icons.Default.Add, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.projects_new_project))
+                }
+                TextButton(onClick = onCreateQuickProject, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.projects_quick_project))
+                }
+                OfflineNotice()
                 val isImportExpanded = importExpanded || state.projectImporting || state.gitCloneRunning
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -3819,7 +3779,7 @@ private fun ProjectsScreen(
                             AppUpdateStatus.UNPUBLISHED -> stringResource(R.string.update_none)
                             else -> state.appUpdateError
                         }
-                        status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                        status?.let { Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium) }
                         if (state.appUpdateStatus != AppUpdateStatus.CHECKING) {
                             TextButton(onClick = onCheckUpdate) {
                                 Text(stringResource(if (state.appUpdateStatus == AppUpdateStatus.CHECK_FAILED) R.string.action_retry else R.string.update_check))
@@ -3917,10 +3877,10 @@ private fun ProjectsScreen(
         onDismissRequest = { showCreate = false },
         title = { Text(stringResource(R.string.an_create_project)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.ws_project_name)) }, singleLine = true)
                 Text(stringResource(R.string.project_type), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AssistChip(
                         onClick = { androidTemplate = null },
                         label = { Text(stringResource(R.string.project_type_general)) },
@@ -4811,23 +4771,24 @@ private fun WorkspaceScreen(
             )
         },
         bottomBar = {
-            if (!keyboardVisible) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                WorkspaceTab.entries.filter { it != WorkspaceTab.CHANGES }.forEach { tab ->
-                    NavigationBarItem(
-                        selected = selectedTab == tab,
-                        onClick = {
-                            selectedTab = tab
-                            if (tab == WorkspaceTab.FILES) onRefreshFiles()
-                            if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
-                        },
-                        icon = { Icon(tab.icon, stringResource(tab.labelRes)) },
-                        label = { Text(stringResource(tab.labelRes), fontSize = 10.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        ),
-                    )
+            if (!keyboardVisible) {
+                ScrollableTabRow(
+                    selectedTabIndex = selectedTab.ordinal,
+                    modifier = Modifier.navigationBarsPadding(),
+                    edgePadding = 4.dp,
+                ) {
+                    WorkspaceTab.entries.forEach { tab ->
+                        Tab(
+                            selected = selectedTab == tab,
+                            onClick = {
+                                selectedTab = tab
+                                if (tab == WorkspaceTab.FILES) onRefreshFiles()
+                                if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
+                            },
+                            icon = { Icon(tab.icon, null) },
+                            text = { Text(stringResource(tab.labelRes)) },
+                        )
+                    }
                 }
             }
         },
@@ -5299,7 +5260,7 @@ private fun AndroidDashboardScreen(
                                     TextButton(onClick = { showRawLog = !showRawLog }, modifier = Modifier.weight(1f)) {
                                         Text(stringResource(if (showRawLog) R.string.hide_build_details else R.string.show_build_details))
                                     }
-                                    TextButton(onClick = { clipboard.setText(AnnotatedString(state.androidBuildLog)) }) {
+                                    TextButton(onClick = { clipboard.setText(AnnotatedString(com.jarves.mh.redactDiagnostic(state.androidBuildLog))) }) {
                                         Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.copy_log))
                                     }
                                 }
@@ -7638,4 +7599,21 @@ private fun BrandMark(modifier: Modifier = Modifier, compact: Boolean = false) {
             tint = primary,
         )
     }
+}
+
+
+@Composable
+private fun OfflineNotice() {
+    val context = LocalContext.current
+    val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
+    var offline by remember { mutableStateOf(manager.activeNetwork == null) }
+    DisposableEffect(manager) {
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) { offline = false }
+            override fun onLost(network: android.net.Network) { offline = manager.activeNetwork == null }
+        }
+        manager.registerDefaultNetworkCallback(callback)
+        onDispose { manager.unregisterNetworkCallback(callback) }
+    }
+    if (offline) Text(stringResource(R.string.studio_offline), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 }

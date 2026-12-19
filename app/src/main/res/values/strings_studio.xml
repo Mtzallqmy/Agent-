@@ -21,4 +21,8 @@
     <string name="codex_write">Allow this patch once</string>
     <string name="codex_prompt">Message to remote Codex</string>
     <string name="codex_send">Send to host</string>
+    <string name="studio_resume">Resume last session · %1$s</string>
+    <string name="studio_space">Allow about %1$d MB of free space. Available now · %2$d MB</string>
+    <string name="studio_trust">Open trusted projects only. PRoot processes share app permissions and can access other project files.</string>
+    <string name="studio_offline">Offline. Local files and saved chats are available. Reconnect for online services.</string>
 </resources>

@@ -67,13 +67,13 @@ enum class AgentKind(
         "claude-code",
         "Claude Code",
         "Anthropic's coding agent · broad provider support",
-        "71.8 MB",
+        "117 MB",
     ),
     DEEPSEEK_HARNESS(
         "deepseek-harness",
         "DeepSeek Harness",
         "Official DeepSeek coding agent · API-key providers",
-        "26.5 MB",
+        "28 MB",
     ),
     ANTIGRAVITY(
         "antigravity",
