@@ -79,7 +79,7 @@ enum class AgentKind(
         "antigravity",
         "Antigravity CLI",
         "Google's official coding agent · Google account",
-        "39.9 MB",
+        "94.5 MB",
     ),
     ;
 

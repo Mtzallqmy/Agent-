@@ -4,10 +4,10 @@ set -euo pipefail
 # Build a portable PocketDev overlay from Google's checksum-pinned official
 # Antigravity CLI release. The archive contains only the executable and version
 # marker: no OAuth credentials, settings, conversations, projects, or device data.
-VERSION="${POCKETDEV_AGY_VERSION:-1.1.27}"
+VERSION="1.5.20"
 BUNDLE_VERSION="${POCKETDEV_AGY_BUNDLE_VERSION:-2026.09.1}"
-SOURCE_URL="${POCKETDEV_AGY_URL:-https://storage.googleapis.com/antigravity-public/antigravity-cli/1.1.27-5211191891591168/linux-arm/cli_linux_arm64.tar.gz}"
-SOURCE_SHA512="${POCKETDEV_AGY_SHA512:-ed45f6930785aa4b42f14e07ace1c9d91a94fb76e760f54acbd7d3d3951e1f957fd456a0dae2a3124dd9a3b689bf7afb7c9303a3e4ba95037fc10063424d9bf9}"
+SOURCE_URL="https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/linux-arm/cli_linux_arm64.tar.gz"
+SOURCE_SHA512="03b1ead36217ab57eb10ab7ddeb2957133da12011b8b579786419a35c51a94757a66240af2cbd0e6de20a29020f9c8447d46baf8e812330f3f351e247f3755df"
 ARCHIVE="pocketdev-agy-arm64-${BUNDLE_VERSION}.tar.zst"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"

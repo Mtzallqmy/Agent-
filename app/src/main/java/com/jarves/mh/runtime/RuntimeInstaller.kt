@@ -399,9 +399,8 @@ class RuntimeInstaller(private val context: Context) {
                 }
             }
             installed[com.jarves.mh.model.AgentKind.ANTIGRAVITY]?.let { current ->
-                val latest = runCatching { fetchAgyManifest().getString("version") }.getOrNull()
-                    ?.takeIf { it.matches(AGY_VERSION_PATTERN) && !isBelowAntigravityMinimum(it) }
-                    ?: AGY_MINIMUM_VERSION
+                // Only offer the release whose CLI contract and checksum we pinned.
+                val latest = AGY_MINIMUM_VERSION
                 latest.takeIf { isVersionNewer(it, current) }?.let { latest ->
                         put(com.jarves.mh.model.AgentKind.ANTIGRAVITY, AgentUpdateInfo(current, latest))
                     }
@@ -465,16 +464,8 @@ class RuntimeInstaller(private val context: Context) {
         if (File(rootfs, AGY_GUEST_PATH.removePrefix("/")).canExecute() &&
             (current == expectedVersion || isVersionNewer(current, expectedVersion))
         ) return@withLock
-        if (expectedVersion == AGY_MINIMUM_VERSION) {
-            installAgyRelease(runtime.proot, AGY_MINIMUM_VERSION, AGY_RELEASE_URL, AGY_RELEASE_SHA512, onProgress)
-        } else {
-            val manifest = fetchAgyManifest()
-            val latest = manifest.getString("version")
-            check(latest == expectedVersion && !isBelowAntigravityMinimum(latest)) {
-                str(R.string.rt_install_newer_release, "Antigravity")
-            }
-            installAgyRelease(runtime.proot, latest, manifest.getString("url"), manifest.getString("sha512"), onProgress)
-        }
+        check(expectedVersion == AGY_MINIMUM_VERSION) { str(R.string.rt_install_newer_release, "Antigravity") }
+        installAgyRelease(runtime.proot, AGY_MINIMUM_VERSION, AGY_RELEASE_URL, AGY_RELEASE_SHA512, onProgress)
     }
 
     private suspend fun installAgyRelease(
@@ -501,7 +492,6 @@ class RuntimeInstaller(private val context: Context) {
         val destination = File(rootfs, AGY_GUEST_PATH.removePrefix("/"))
         destination.parentFile?.mkdirs()
         val staged = File(destination.parentFile, ".agy-$version.installing")
-        val stagedMarker = File(agyMarker.parentFile, ".pocket-agy-version.installing")
         try {
             TarArchiveInputStream(GzipCompressorInputStream(BufferedInputStream(archive.inputStream()))).use { tar ->
                 while (true) {
@@ -516,16 +506,11 @@ class RuntimeInstaller(private val context: Context) {
             val verifyLabel = str(R.string.rt_install_update_verify_failed, "Antigravity CLI")
             val stagedGuestPath = "${AGY_GUEST_PATH.substringBeforeLast('/')}/${staged.name}"
             val reportedVersion = verifyGuest(proot, "$stagedGuestPath --version", verifyLabel)
-            check(reportedVersion.lineSequence().any { it.trim() == version }) { verifyLabel }
             coroutineContext.ensureActive()
-
-            stagedMarker.writeText(version)
-            Os.rename(staged.absolutePath, destination.absolutePath)
-            Os.rename(stagedMarker.absolutePath, agyMarker.absolutePath)
+            activateAntigravity(staged, destination, agyMarker, version, reportedVersion, verifyLabel)
             archive.delete()
         } finally {
             staged.delete()
-            stagedMarker.delete()
         }
     }
 
@@ -586,11 +571,6 @@ class RuntimeInstaller(private val context: Context) {
         dshMarker.writeText(expectedVersion)
         dshAndroidCompatibilityMarker.writeText(DSH_ANDROID_COMPATIBILITY_VERSION)
     }
-
-    private fun fetchAgyManifest(): JSONObject = JSONObject(
-        fetchText("https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_arm64.json"),
-    )
-
 
     /**
      * Older Core bundles stored Claude Code and its version in Core-owned markers.

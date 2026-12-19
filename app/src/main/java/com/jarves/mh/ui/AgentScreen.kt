@@ -1028,6 +1028,7 @@ fun AgentScreen(
                 if (!viewedAgentInstalled || viewedAgent != state.agentKind) {
                     // Installation/selection guidance is shown directly below the tabs.
                 } else if (state.agentKind == AgentKind.ANTIGRAVITY) {
+                    Text(stringResource(R.string.st_antigravity_approval_warning), modifier = Modifier.padding(bottom = 12.dp))
                     AgentAntigravityCard(
                         state = state,
                         code = antigravityCode,
